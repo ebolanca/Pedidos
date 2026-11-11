@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=11.61';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=11.68';
-import { haptic, updateConnectionStatus, redirectToLogin } from './modules/utils.js?v=11.61';
-import { db, auth } from './modules/firebase-init.js?v=11.61';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=11.61';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=11.68';
-import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=11.77';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=11.78';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=11.78';
+import { haptic, updateConnectionStatus, redirectToLogin } from './modules/utils.js?v=11.78';
+import { db, auth } from './modules/firebase-init.js?v=11.78';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=11.78';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=11.78';
+import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=11.78';
 
 
 

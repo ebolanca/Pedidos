@@ -49,7 +49,8 @@ Aplicación web móvil-first para la gestión y realización de pedidos de mater
 │   └── sw.js                # Service Worker para control de caché PWA
 ├── firebase.json            # Configuración de despliegue de Firebase Hosting
 ├── package.json             # Dependencias del proyecto (utilidades del sistema)
-└── temp_sync_version.js     # Script auxiliar de sincronización de versiones de Firestore
+└── scripts/
+    └── sync_version.js      # Sincronización automática de versión en archivos y Firestore
 ```
 
 ---

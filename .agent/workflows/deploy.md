@@ -4,26 +4,17 @@ description: Sube la versión, despliega a Firebase y sube a GitHub
 
 This workflow automates the deployment process by incrementing the application version, syncing it with Firestore, deploying to Firebase, and pushing changes to GitHub with a descriptive summary in Spanish.
 
-# Step 1: Increment Version
+# Step 1 & 2: Increment and Synchronize Version
 
-1.  **Read current version**: Check `public/js/modules/constants.js` for `CURRENT_CLIENT_VERSION` (e.g., "11.19").
-2.  **Calculate new version**: Increment the decimal part (e.g., "11.19" -> "11.20").
-3.  **Update `public/js/modules/constants.js`**:
-    - Update `export const CURRENT_CLIENT_VERSION = "...";`.
-4.  **Update `public/sw.js`**:
-    - Increment the numeric part of `CACHE_NAME` (e.g., `v11.2` -> `v11.3`).
-5.  **Update `public/index.html`**:
-    - Update query parameters `?v=...` in CSS and JS imports.
-6.  **Update `temp_sync_version.js`**:
-    - Update the `VERSION` constant.
-
-# Step 2: Synchronize Version
-
-1.  **Run Sync Script**:
-    ```powershell
-    node temp_sync_version.js
-    ```
-    (Ensure the user has run `firebase login` if this fails).
+1. **Run Sync Script**:
+   ```powershell
+   node scripts/sync_version.js
+   ```
+   (Automatically increments version across constants.js, sw.js, index.html, admin.html, main.js and Firestore system/config).
+   Or specify a custom version:
+   ```powershell
+   node scripts/sync_version.js 11.78
+   ```
 
 # Step 3: Deploy to Firebase
 
