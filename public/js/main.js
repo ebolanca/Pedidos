@@ -3,13 +3,14 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=11.78';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=11.78';
-import { haptic, updateConnectionStatus, redirectToLogin } from './modules/utils.js?v=11.78';
-import { db, auth } from './modules/firebase-init.js?v=11.78';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=11.78';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=11.78';
-import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=11.78';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=11.79';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=11.79';
+import { haptic, updateConnectionStatus, redirectToLogin } from './modules/utils.js?v=11.79';
+import { db, auth } from './modules/firebase-init.js?v=11.79';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=11.79';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=11.79';
+import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=11.79';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=11.79';
 
 
 
@@ -28,6 +29,7 @@ import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './m
 let currentUser, userRole, userName, currentProv, currentLectorProv, userAllowedNames = [];
 let allProducts = [], cart = {}, cartNotes = {}, favorites = new Set();
 let suggestions = {};
+let agoraInsights = {};
 let v8_inputMode = 'direct'; // 'direct' | 'inventory'
 let inventoryCounts = {}; // { [pid]: number }
 let idealStocks = {}; // { [pid]: number }
@@ -437,7 +439,7 @@ function v8_cambiarProveedor() {
     bottomBar.classList.remove("hidden");
     document.getElementById("v8-tabla-wrapper").innerHTML = v8_renderSkeleton();
     
-    cart = {}; cartNotes = {}; suggestions = {}; inventoryCounts = {}; idealStocks = {}; idealLabels = {}; v8_inputMode = 'direct';
+    cart = {}; cartNotes = {}; suggestions = {}; agoraInsights = {}; inventoryCounts = {}; idealStocks = {}; idealLabels = {}; v8_inputMode = 'direct';
     const btnDirect = document.getElementById('v8-btnModeDirect');
     const btnInv = document.getElementById('v8-btnModeInventory');
     if (btnDirect) btnDirect.classList.add('active');
@@ -555,12 +557,33 @@ function v8_anadirManual() {
     v8_setQty(idManual, cant);
 }
 
+function v8_aplicarAvisoFila(pid, qty, rowOpt = null) {
+    const warnEl = document.getElementById(`warn_${pid}`);
+    const row = rowOpt || (warnEl ? warnEl.closest('.v8-row') : null);
+    const ins = agoraInsights ? agoraInsights[pid] : null;
+    const aviso = evaluarAvisoCantidad(ins, qty);
+    if (warnEl) {
+        if (aviso) {
+            warnEl.className = `v8-agora-warn ${aviso.nivel}`;
+            warnEl.innerText = aviso.texto;
+        } else {
+            warnEl.className = '';
+            warnEl.innerText = '';
+        }
+    }
+    if (row) {
+        if (aviso) row.classList.add('v8-row-warn');
+        else row.classList.remove('v8-row-warn');
+    }
+}
+
 function v8_actualizarValoresEnTabla() {
     allProducts.forEach(p => {
         const qty = cart[p.id] || "";
         const note = cartNotes[p.id] || "";
         const inp = document.getElementById(`inp_${p.id}`);
         const noteIcon = document.getElementById(`note_${p.id}`);
+        v8_aplicarAvisoFila(p.id, qty);
         if (inp && document.activeElement !== inp) { inp.value = qty; }
         if (inp) {
             const row = inp.closest('.v8-row');
@@ -909,6 +932,41 @@ function v8_verInfoEscandallo(idProd) {
     const prov = esc.proveedor || p.supplierId || p.proveedor || currentProv || '-';
     const cat = esc.categoria || p.categoria || '-';
 
+    const fi = p.facturaInfo || null;
+    const ins = agoraInsights ? agoraInsights[p.id] : null;
+    let facturaHtml = '';
+    if (fi) {
+        facturaHtml = `
+            <div style="background:#fffbeb; border:1px solid #fde68a; padding:12px 14px; border-radius:12px;">
+                <div style="font-size:11px; color:#92400e; font-weight:700; text-transform:uppercase; margin-bottom:6px;">🧾 Última Factura Real</div>
+                <div style="font-size:12px; color:#78350f; display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <div>Fecha: <b>${fi.ultimaCompraFecha || '-'}</b></div>
+                    <div>Compras (6m): <b>${fi.numCompras6m || 0}</b></div>
+                    <div>Cadencia media: <b>${fi.cadenciaDiasMedia ? Math.round(fi.cadenciaDiasMedia) + ' días' : '-'}</b></div>
+                    <div>Envase factura: <b>${fi.cantidadPorEnvase || '-'} ${fi.unidadMedida || ''}</b></div>
+                </div>
+            </div>`;
+    }
+    let agoraHtml = '';
+    if (ins && ins.tipo === 'agora') {
+        agoraHtml = `
+            <div style="background:#f0f9ff; border:1px solid #bae6fd; padding:12px 14px; border-radius:12px;">
+                <div style="font-size:11px; color:#0369a1; font-weight:700; text-transform:uppercase; margin-bottom:6px;">📊 Consumo Real Ágora</div>
+                <div style="font-size:12px; color:#0c4a6e; display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <div>Últimos 7 días: <b>${ins.qty7dEnv} env.</b></div>
+                    <div>Últimos 14 días: <b>${ins.qty14dEnv} env.</b></div>
+                    <div>Desde último pedido: <b>${ins.desdeUltimoEnv !== null ? ins.desdeUltimoEnv + ' env.' : '-'}</b></div>
+                    <div>Ideal (${ins.diasProxCompra}d): <b>${ins.idealEnvases} env.</b></div>
+                </div>
+            </div>`;
+    } else if (ins && ins.tipo === 'cadencia') {
+        agoraHtml = `
+            <div style="background:#fef2f2; border:1px solid #fecaca; padding:12px 14px; border-radius:12px;">
+                <div style="font-size:11px; color:#991b1b; font-weight:700; text-transform:uppercase; margin-bottom:4px;">⏱️ Historial de Reposición</div>
+                <div style="font-size:12px; color:#7f1d1d;">Última compra hace <b>${ins.diasDesdeUltima !== null ? ins.diasDesdeUltima + 'd' : '-'}</b> · Cadencia habitual: <b>${ins.cadenciaDias ? Math.round(ins.cadenciaDias) + 'd' : '-'}</b></div>
+            </div>`;
+    }
+
     contentDiv.innerHTML = `
         <div style="display:flex; flex-direction:column; gap:12px; font-size:13px; color:#334155;">
             <div style="background:#f8fafc; padding:12px 14px; border-radius:12px; border:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">
@@ -965,6 +1023,11 @@ function v8_verInfoEscandallo(idProd) {
                     <div>
                         <span style="font-size:11px; color:#64748b;">Total Con IVA (${ivaVal}%)</span>
                         <div style="font-size:16px; font-weight:700; color:#0f172a; margin-top:2px;">${pTotalConIva.toFixed(2)} €</div>
+                    </div>
+                </div>
+            </div>
+            ${facturaHtml}
+            ${agoraHtml}
                     </div>
                 </div>
             </div>
@@ -1128,6 +1191,18 @@ function v8_renderTabla() {
 
             let controlAreaHtml = "";
             let idealBadgeHtml = "";
+            const ins = agoraInsights ? agoraInsights[p.id] : null;
+            let agoraMetaHtml = "";
+            if (ins && ins.tipo === 'agora') {
+                const desdeTxt = ins.desdeUltimoEnv !== null ? ` · Desde último: <b>${ins.desdeUltimoEnv}</b>` : '';
+                agoraMetaHtml = `<div class="v8-agora-meta" id="agmeta_${p.id}">Ágora 7d: <b>${ins.qty7dEnv}</b>${desdeTxt}</div>`;
+            } else if (ins && ins.tipo === 'cadencia') {
+                const coolCls = ins.enEnfriamiento ? ' cooldown' : '';
+                const dTxt = ins.diasDesdeUltima !== null ? `Hace ${ins.diasDesdeUltima}d` : 'Sin compra rec.';
+                const cTxt = ins.cadenciaDias > 0 ? ` · Dura ~${Math.round(ins.cadenciaDias)}d` : '';
+                agoraMetaHtml = `<div class="v8-agora-meta${coolCls}" id="agmeta_${p.id}">${dTxt}${cTxt}</div>`;
+            }
+            const warnHtml = `<div id="warn_${p.id}"></div>`;
 
             if (v8_inputMode === 'inventory') {
                 const idealVal = (idealStocks[p.id] !== undefined) ? idealStocks[p.id] : (suggestions[p.id] || 0);
@@ -1196,6 +1271,8 @@ function v8_renderTabla() {
                                     <span class="material-icons-round v8-note-icon ${hasNote}" id="note_${p.id}" onclick="v8_editarNota('${p.id}', '${p.nombre.replace(/'/g, "")}')">edit</span>
                                 </div>
                                 ${idealBadgeHtml}
+                                ${agoraMetaHtml}
+                                ${warnHtml}
                             </div>
                         </div>
                         ${controlAreaHtml}
@@ -1229,6 +1306,8 @@ function v8_renderTabla() {
                                 <span class="material-icons-round v8-note-icon ${hasNote}" id="note_${p.id}" onclick="v8_editarNota('${p.id}', '${p.nombre.replace(/'/g, "")}')">edit</span>
                             </div>
                             ${idealBadgeHtml}
+                            ${agoraMetaHtml}
+                            ${warnHtml}
                             <div style="display:flex; align-items:center; margin-top:4px;">
                                 <span class="v8-prod-unit">${p.unidad || ''}</span>
                             </div>
@@ -1239,6 +1318,7 @@ function v8_renderTabla() {
             }
 
             catContainer.appendChild(row);
+            v8_aplicarAvisoFila(p.id, qty, row);
         });
         wrapper.appendChild(catContainer);
     });
@@ -1274,9 +1354,13 @@ function v8_toggleFiltro(f) { haptic('light'); v8_filter = (v8_filter === f) ? '
 function v8_toggleExpansion() { haptic('light'); v8_expanded = !v8_expanded; v8_renderTabla(); }
 
 function v8_calcularSugerenciasBackground() {
-    db.collection("pedidos").where("proveedor", "==", currentProv).get()
-        .then(snapHist => {
-            if (snapHist.empty) return;
+    Promise.all([
+        db.collection("pedidos").where("proveedor", "==", currentProv).get(),
+        cargarDatosAgora()
+    ])
+        .then(([snapHist]) => {
+            agoraInsights = calcularInsightsProveedor(allProducts, currentProv, snapHist.docs || []);
+            // Aunque snapHist esté vacío, aplicamos insights de Ágora y facturas
 
             const ahora = new Date();
             const hoyDiaSemana = ahora.getDay(); // 0=Dom, 1=Lun, ..., 6=Sab
@@ -1436,6 +1520,67 @@ function v8_calcularSugerenciasBackground() {
             });
 
             v8_actualizarValoresEnTabla();
+            // Aplicar capa de consumo real Ágora y enfriamiento de cadencia (facturas 6m)
+            allProducts.forEach(p => {
+                const pid = p.id;
+                const ins = agoraInsights ? agoraInsights[pid] : null;
+                if (!ins) return;
+
+                let sugFinal = suggestions[pid] || 0;
+                let idealFinal = idealStocks[pid] || 0;
+                let lblFinal = idealLabels[pid] || '';
+                let tooltip = '';
+
+                if (ins.tipo === 'agora') {
+                    sugFinal = ins.sugeridoEnvases > 0 ? ins.sugeridoEnvases : 0;
+                    idealFinal = ins.idealEnvases;
+                    lblFinal = `Ideal Ágora (${ins.diasProxCompra}d): ${idealFinal}`;
+                    tooltip = `Ágora 7d: ${ins.qty7dEnv} | 14d: ${ins.qty14dEnv}` + (ins.desdeUltimoEnv !== null ? ` | Desde último: ${ins.desdeUltimoEnv}` : '');
+                } else if (ins.tipo === 'cadencia' && ins.enEnfriamiento) {
+                    sugFinal = 0;
+                    idealFinal = 0;
+                    lblFinal = `Comprado hace ${ins.diasDesdeUltima}d (dura ~${Math.round(ins.cadenciaDias)}d)`;
+                    tooltip = lblFinal;
+                } else {
+                    return;
+                }
+
+                suggestions[pid] = sugFinal > 0 ? sugFinal : null;
+                idealStocks[pid] = idealFinal;
+                idealLabels[pid] = lblFinal;
+
+                if (inventoryCounts[pid] !== undefined) {
+                    const stockTengo = inventoryCounts[pid];
+                    const necesidad = Math.max(0, idealFinal - stockTengo);
+                    if (necesidad > 0) cart[pid] = parseFloat(necesidad.toFixed(2));
+                    else delete cart[pid];
+
+                    const needBadge = document.getElementById(`need_badge_${pid}`);
+                    if (needBadge) {
+                        needBadge.innerText = cart[pid] || 0;
+                        if ((cart[pid] || 0) > 0) needBadge.classList.add('active');
+                        else needBadge.classList.remove('active');
+                    }
+                }
+
+                const sugSlot = document.getElementById(`sug_${pid}`);
+                if (sugSlot) {
+                    if (suggestions[pid] > 0 && !p.esManual) {
+                        sugSlot.innerHTML = `<button class="v8-btn-sug" onclick="v8_setQty('${pid}', ${suggestions[pid]})" title="${tooltip}">${suggestions[pid]}</button>`;
+                    } else {
+                        sugSlot.innerHTML = '';
+                    }
+                }
+
+                const idealLbl = document.getElementById(`ideal_lbl_${pid}`);
+                if (idealLbl) idealLbl.innerText = lblFinal;
+            });
+
+            if (Object.keys(agoraInsights || {}).length > 0 && !(document.activeElement && document.activeElement.tagName === 'INPUT')) {
+                v8_renderTabla();
+            } else {
+                v8_actualizarValoresEnTabla();
+            }
         }).catch(e => { console.warn("Error en cálculo adaptativo de sugerencias:", e); });
 }
 

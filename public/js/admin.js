@@ -674,12 +674,19 @@ function abrirModalProducto(prodId) {
             document.getElementById("prod-category").value = prod.categoria || '';
             document.getElementById("prod-supplier").value = prod.supplierId;
             document.getElementById("prod-responsible").value = prod.responsable || 'Todos';
+            const ac = prod.agoraConfig || {};
+            document.getElementById("prod-agora-ing").value = ac.ingredienteId || '';
+            document.getElementById("prod-agora-factor").value = ac.factorEnvase || '';
+            document.getElementById("prod-agora-cadencia").value = ac.cadenciaMinDias || '';
         }
     } else {
         title.innerText = "Nuevo Producto";
         document.getElementById("prod-id").value = "";
         document.getElementById("prod-original-supplier").value = "";
         document.getElementById("prod-responsible").value = "Todos";
+        document.getElementById("prod-agora-ing").value = "";
+        document.getElementById("prod-agora-factor").value = "";
+        document.getElementById("prod-agora-cadencia").value = "";
     }
 
     modal.classList.add("active");
@@ -701,6 +708,9 @@ async function guardarProducto(event) {
     const categoria = document.getElementById("prod-category").value.trim();
     const proveedor = document.getElementById("prod-supplier").value;
     const responsable = document.getElementById("prod-responsible").value;
+    const agoraIng = document.getElementById("prod-agora-ing").value.trim();
+    const agoraFactorRaw = parseFloat(document.getElementById("prod-agora-factor").value);
+    const agoraCadenciaRaw = parseFloat(document.getElementById("prod-agora-cadencia").value);
 
     if (!nombre || !unidad || !categoria || !proveedor || !responsable) {
         showToast("Por favor complete los campos obligatorios (*)", "error");
@@ -719,7 +729,12 @@ async function guardarProducto(event) {
             responsable: responsable,
             proveedor: proveedor,
             peso: existingProd.peso || "",
-            iva: existingProd.iva || 0
+            iva: existingProd.iva || 0,
+            agoraConfig: {
+                ingredienteId: agoraIng || null,
+                factorEnvase: (!isNaN(agoraFactorRaw) && agoraFactorRaw > 0) ? agoraFactorRaw : null,
+                cadenciaMinDias: (!isNaN(agoraCadenciaRaw) && agoraCadenciaRaw > 0) ? agoraCadenciaRaw : null
+            }
         };
 
         // Procesamiento del precio e historial de precios
@@ -746,6 +761,8 @@ async function guardarProducto(event) {
             if (originalSupplier !== proveedor) {
                 // CAMBIÓ DE PROVEEDOR: se copia al nuevo y se elimina del viejo
                 const newId = generarIdProducto(proveedor, nombre);
+                if (existingProd.facturaInfo) dataToSave.facturaInfo = existingProd.facturaInfo;
+                if (existingProd.escandalloInfo) dataToSave.escandalloInfo = existingProd.escandalloInfo;
                 
                 // 1. Guardar en el nuevo proveedor
                 await db.collection("proveedores").doc(proveedor)

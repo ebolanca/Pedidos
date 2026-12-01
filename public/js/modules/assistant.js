@@ -129,6 +129,32 @@ async function recopilarContextoPedidos(userName, userRole) {
         } catch (err2) {}
     }
 
+    // 4. Consumo real de Ágora TPV e Histórico de Facturas (6 meses)
+    try {
+        const [agSnap, facSnap] = await Promise.all([
+            db.collection("agora_consumo").doc("resumen_actual").get(),
+            db.collection("agora_consumo").doc("facturas_historico_6m").get()
+        ]);
+        if (agSnap.exists) {
+            const ag = agSnap.data() || {};
+            const ings = Object.values(ag.ingredientes || {})
+                .filter(x => (x.qty7d || 0) > 0)
+                .sort((a, b) => (b.qty7d || 0) - (a.qty7d || 0))
+                .slice(0, 10);
+            if (ings.length > 0) {
+                contexto += `CONSUMO REAL ÁGORA TPV (7 días - Top 10 ingredientes):\n`;
+                ings.forEach(i => {
+                    contexto += `• ${i.nombre}: ${Math.round(i.qty7d)} ${i.unidad || ''} (14d: ${Math.round(i.qty14d || 0)})\n`;
+                });
+                contexto += `\n`;
+            }
+        }
+        if (facSnap.exists) {
+            const fc = facSnap.data() || {};
+            contexto += `HISTÓRICO FACTURAS PROVEEDORES: ${fc.totalFacturas || 0} facturas (${fc.periodoInicio || '?'} a ${fc.periodoFin || '?'}), ${fc.productosEnriquecidos || 0} productos con cadencia real calculada.\n\n`;
+        }
+    } catch (e) {}
+
     return contexto;
 }
 

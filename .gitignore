@@ -73,3 +73,5 @@ node_modules/
 **/*service*account*.json
 *serviceAccount*.json
 **/*serviceAccount*.json
+*elrail-ssh*.json
+**/*elrail-ssh*.json

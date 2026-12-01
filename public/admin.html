@@ -12,7 +12,7 @@
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
     
     <!-- Custom Admin Styles -->
-    <link rel="stylesheet" href="css/admin.css?v=11.78">
+    <link rel="stylesheet" href="css/admin.css?v=11.79">
 </head>
 <body>
 
@@ -225,6 +225,24 @@
                     <select id="prod-responsible" class="form-select" required>
                         <option value="Todos">Todos</option>
                     </select>
+                </div>
+
+                <div style="margin-top:12px; padding-top:12px; border-top:1px dashed #e2e8f0;">
+                    <div style="font-size:12px; font-weight:700; color:#0369a1; margin-bottom:8px;">📊 Vinculación Ágora / Cadencia (Opcional)</div>
+                    <div class="form-group" style="margin-bottom:8px;">
+                        <label class="form-label" for="prod-agora-ing">Ingrediente / Artículo Ágora</label>
+                        <input type="text" id="prod-agora-ing" class="form-input" placeholder="Ej: aguacate, queso rallado">
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label" for="prod-agora-factor">Factor Envase (g/ml/uds)</label>
+                            <input type="number" step="any" id="prod-agora-factor" class="form-input" placeholder="Ej: 1000">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label class="form-label" for="prod-agora-cadencia">Cadencia mín. (días)</label>
+                            <input type="number" step="1" id="prod-agora-cadencia" class="form-input" placeholder="Ej: 21">
+                        </div>
+                    </div>
                 </div>
 
                 <div class="form-actions">
@@ -480,7 +498,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
     
     <!-- Configuración del Proyecto e Inicialización -->
-    <script type="module" src="js/admin.js?v=11.78"></script>
+    <script type="module" src="js/admin.js?v=11.79"></script>
 
 </body>
 </html>
