@@ -256,11 +256,23 @@ export function calcularInsightsProveedor(products, proveedor, orderDocs = []) {
 
             // Stock ideal = consumo para días hasta próxima compra + 15% colchón
             const rawIdeal = mediaDiaria * diasProxCompra * 1.15;
-            const idealEnvases = rawIdeal <= 0.15 ? 0 : Math.max(1, Math.ceil(rawIdeal));
+            let idealEnvases = rawIdeal <= 0.15 ? 0 : Math.max(1, Math.ceil(rawIdeal));
 
             // Sugerencia directa: reponer lo salido desde último pedido (o 7d si no hay fecha reciente)
             const baseDirecta = (desdeUltimoEnv !== null) ? desdeUltimoEnv : qty7dEnv;
-            const sugeridoEnvases = baseDirecta <= 0.2 ? 0 : Math.max(1, Math.round(baseDirecta));
+            let sugeridoEnvases = baseDirecta <= 0.2 ? 0 : Math.max(1, Math.round(baseDirecta));
+
+            // Tope de cordura frente a compras reales de facturas (6 meses = ~26 semanas)
+            let desfaseEscandallo = false;
+            if (fi && parseEsNum(fi.bultos6Meses) > 0) {
+                const mediaSemanalFactura = parseEsNum(fi.bultos6Meses) / 26;
+                const topeCordura = Math.max(3, Math.ceil(mediaSemanalFactura * 3));
+                if (sugeridoEnvases > topeCordura || idealEnvases > topeCordura) {
+                    desfaseEscandallo = true;
+                    sugeridoEnvases = Math.max(1, Math.round(mediaSemanalFactura));
+                    idealEnvases = Math.max(1, Math.ceil(mediaSemanalFactura * (diasProxCompra / 7) * 1.15));
+                }
+            }
 
             insights[p.id] = {
                 tipo: 'agora',
@@ -272,6 +284,7 @@ export function calcularInsightsProveedor(products, proveedor, orderDocs = []) {
                 ultimaFechaProveedor,
                 idealEnvases,
                 sugeridoEnvases,
+                desfaseEscandallo,
                 diasProxCompra,
                 diasDesdeUltima,
                 cadenciaDias: cadenciaConfig
