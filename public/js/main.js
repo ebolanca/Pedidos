@@ -5,7 +5,7 @@
 // IMPORTACIONES DE MÓDULOS
 import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=12.0.0';
 import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=12.0.0';
-import { haptic, updateConnectionStatus, redirectToLogin } from './modules/utils.js?v=12.0.0';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=12.0.0';
 import { db, auth } from './modules/firebase-init.js?v=12.0.0';
 import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=12.0.0';
 import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=12.0.0';
@@ -941,7 +941,7 @@ function v8_verInfoEscandallo(idProd) {
                 <div style="font-size:11px; color:#92400e; font-weight:700; text-transform:uppercase; margin-bottom:6px;">🧾 Última Factura Real</div>
                 <div style="font-size:12px; color:#78350f; display:grid; grid-template-columns:1fr 1fr; gap:6px;">
                     <div>Fecha: <b>${fi.ultimaCompraFecha || '-'}</b></div>
-                    <div>Compras (6m): <b>${fi.numCompras6m || 0}</b></div>
+                    <div>Compras (6m): <b>${fi.compras6Meses ?? fi.numCompras6m ?? 0}</b></div>
                     <div>Cadencia media: <b>${fi.cadenciaDiasMedia ? Math.round(fi.cadenciaDiasMedia) + ' días' : '-'}</b></div>
                     <div>Envase factura: <b>${fi.cantidadPorEnvase || '-'} ${fi.unidadMedida || ''}</b></div>
                 </div>
@@ -1267,7 +1267,7 @@ function v8_renderTabla() {
                             <span class="v8-star ${isFav ? 'fav' : ''}" onclick="toggleFav('${p.id}')">★</span>
                             <div class="v8-text-col">
                                 <div class="v8-name-row" style="display:flex; align-items:center">
-                                    <div class="v8-prod-name">${p.nombre}</div>
+                                    <div class="v8-prod-name">${escapeHtml(p.nombre)}</div>
                                     <span class="material-icons-round v8-note-icon ${hasNote}" id="note_${p.id}" onclick="v8_editarNota('${p.id}', '${p.nombre.replace(/'/g, "")}')">edit</span>
                                 </div>
                                 ${idealBadgeHtml}
@@ -1302,7 +1302,7 @@ function v8_renderTabla() {
                         <span class="v8-star ${isFav ? 'fav' : ''}" onclick="toggleFav('${p.id}')">★</span>
                         <div class="v8-text-col">
                             <div class="v8-name-row" style="display:flex; align-items:center">
-                                <div class="v8-prod-name">${p.nombre}</div>
+                                <div class="v8-prod-name">${escapeHtml(p.nombre)}</div>
                                 <span class="material-icons-round v8-note-icon ${hasNote}" id="note_${p.id}" onclick="v8_editarNota('${p.id}', '${p.nombre.replace(/'/g, "")}')">edit</span>
                             </div>
                             ${idealBadgeHtml}
@@ -1879,6 +1879,10 @@ function v8_historialSimple() {
 
 function v8_eliminarPedidoHistorial(idPedido, esDashboard = false) {
     haptic();
+    if (userRole !== 'admin') {
+        alert("Solo los administradores pueden eliminar pedidos ya enviados.");
+        return;
+    }
     if (!confirm("¿Borrar definitivamente este pedido del historial?\n\n(Desaparecerá de la lista)")) return;
 
     db.collection("pedidos").doc(idPedido).delete().then(() => {

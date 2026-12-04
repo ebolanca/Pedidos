@@ -7,9 +7,8 @@ import { db, auth } from './firebase-init.js';
 import { ADMIN_EMAILS, MAPA_USUARIOS } from '../config.js';
 import { HOLIDAY_PROVIDERS } from './holiday_alerts.js';
 
-// API Key para el asistente (codificada para GitHub secret scanning)
-const _gk = "QVEuQWI4Uk42SXl4UFdPLWFoVUllZVV1U1dwbTJabU50aVJqVXZwLTg3ekhXMjNEN09QV0E=";
-const GEMINI_API_KEY = typeof atob !== 'undefined' ? atob(_gk) : Buffer.from(_gk, 'base64').toString();
+// Endpoint opcional de proxy seguro en backend (sin API Key en el navegador)
+const ASSISTANT_PROXY_URL = "";
 
 let isAssistantOpen = false;
 let isMenuOpen = false;
@@ -534,26 +533,23 @@ DIRECTIVAS ESTRICTAS DE RESPUESTA:
             ]
         };
 
-        const models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-lite-latest"];
-        for (const m of models) {
-            try {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 7000);
-                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${GEMINI_API_KEY}`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(payload),
-                    signal: controller.signal
-                });
-                clearTimeout(timeoutId);
-
-                if (res.ok) {
-                    const data = await res.json();
-                    reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
-                    if (reply) break;
-                }
-            } catch (mErr) {
-                console.warn(`Error llamando a modelo ${m}:`, mErr);
+        if (ASSISTANT_PROXY_URL) {
+            const token = auth.currentUser ? await auth.currentUser.getIdToken() : '';
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 7000);
+            const res = await fetch(ASSISTANT_PROXY_URL, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    ...(token ? { "Authorization": `Bearer ${token}` } : {})
+                },
+                body: JSON.stringify(payload),
+                signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+            if (res.ok) {
+                const data = await res.json();
+                reply = data.reply || data.candidates?.[0]?.content?.parts?.[0]?.text;
             }
         }
 
