@@ -351,12 +351,14 @@ function renderProductos() {
     const searchVal = document.getElementById("prod-search").value.toLowerCase().trim();
     const filterProvVal = document.getElementById("filter-proveedor").value;
     const filterCatVal = document.getElementById("filter-categoria").value;
+    const onlyNoPrice = document.getElementById("filter-no-price")?.checked || false;
 
     const filtered = allProducts.filter(p => {
         const matchesSearch = p.nombre ? p.nombre.toLowerCase().includes(searchVal) : false;
         const matchesProv = filterProvVal ? p.supplierId === filterProvVal : true;
         const matchesCat = filterCatVal ? p.categoria === filterCatVal : true;
-        return matchesSearch && matchesProv && matchesCat;
+        const matchesNoPrice = !onlyNoPrice || (!p.precio || parseFloat(p.precio) <= 0 || isNaN(parseFloat(p.precio)));
+        return matchesSearch && matchesProv && matchesCat && matchesNoPrice;
     });
 
     // Ordenar alfabéticamente
@@ -381,7 +383,9 @@ function renderProductos() {
             card.className = "product-card";
         }
 
-        const precioStr = p.precio ? `${parseFloat(p.precio).toFixed(2)}€` : 'Sin Precio';
+        const hasPrecio = p.precio && parseFloat(p.precio) > 0;
+        const precioStr = hasPrecio ? `${parseFloat(p.precio).toFixed(2)}€` : 'Sin Precio';
+        const precioBadgeStyle = hasPrecio ? '' : 'style="background:#fef3c7; color:#92400e; border:1px solid #fde68a;"';
         const ivaStr = p.iva ? `(IVA ${p.iva}%)` : '';
 
         if (selectionMode) {
@@ -405,7 +409,7 @@ function renderProductos() {
                         <span class="material-icons-round" style="font-size: 12px">inventory</span>
                         1 ${p.unidad || 'ud'}
                     </span>
-                    <span class="badge badge-green">
+                    <span class="badge badge-green" ${precioBadgeStyle}>
                         <span class="material-icons-round" style="font-size: 12px">payments</span>
                         ${precioStr} ${ivaStr}
                     </span>
@@ -433,7 +437,7 @@ function renderProductos() {
                         <span class="material-icons-round" style="font-size: 12px">inventory</span>
                         1 ${p.unidad || 'ud'}
                     </span>
-                    <span class="badge badge-green">
+                    <span class="badge badge-green" ${precioBadgeStyle}>
                         <span class="material-icons-round" style="font-size: 12px">payments</span>
                         ${precioStr} ${ivaStr}
                     </span>
