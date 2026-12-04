@@ -3,14 +3,14 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=11.80';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=11.80';
-import { haptic, updateConnectionStatus, redirectToLogin } from './modules/utils.js?v=11.80';
-import { db, auth } from './modules/firebase-init.js?v=11.80';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=11.80';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=11.80';
-import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=11.80';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=11.80';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=11.81';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=11.81';
+import { haptic, updateConnectionStatus, redirectToLogin } from './modules/utils.js?v=11.81';
+import { db, auth } from './modules/firebase-init.js?v=11.81';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=11.81';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=11.81';
+import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=11.81';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=11.81';
 
 
 

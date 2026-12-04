@@ -1,6 +1,6 @@
 /* public/sw.js */
 // CAMBIA ESTE NOMBRE PARA FORZAR LA ACTUALIZACIÓN EN LOS MÓVILES
-const CACHE_NAME = 'rail-app-cache-v11.80';
+const CACHE_NAME = 'rail-app-cache-v11.81';
 
 const ASSETS_TO_CACHE = [
   './',
@@ -17,6 +17,7 @@ const ASSETS_TO_CACHE = [
   './js/modules/maintenance.js',
   './js/modules/holiday_alerts.js',
   './js/modules/assistant.js',
+  './js/modules/agora_logic.js',
   './img/ai-assistant.jpg',
   'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
   'https://fonts.googleapis.com/icon?family=Material+Icons+Round'
@@ -47,9 +48,13 @@ self.addEventListener('activate', (e) => {
 // 3. Estrategia: Network First (Red primero, si falla usa caché)
 // Esto asegura que siempre intenten ver la última versión si tienen internet.
 self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;
+
   e.respondWith(
     fetch(e.request)
       .then(res => res)
-      .catch(() => caches.match(e.request))
+      .catch(() => caches.match(e.request).then(r => r || Response.error()))
   );
 });
