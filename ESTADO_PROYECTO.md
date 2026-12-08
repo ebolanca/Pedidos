@@ -1,5 +1,5 @@
 # Estado del Proyecto: Pedidos
-> Última actualización: 2026-12-08 21:43 | Versión: v12.2.0 | Rama: main
+> Última actualización: 2026-12-08 22:07 | Versión: v12.2.0 | Rama: main
 
 ## 1. Resumen y Arquitectura (Estable)
 - **Propósito:** App PWA de pedidos a proveedores y gestión de catálogo para Raíl, con panel Admin, asistente IA y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
@@ -20,7 +20,7 @@
 - **Errores conocidos / Deuda:** Ninguno registrado actualmente.
 
 ## 4. Próximos Pasos (Pendiente)
-- [ ] Recibir `UID` real de `panel@majecruz.es`, sustituir `UID_DEL_PANEL` en `firestore.rules` y desplegar reglas + hosting (`--project pedidos-rail-app-2025-87f2c`).
+- [x] Recibir `UID` real de `panel@majecruz.es`, sustituir `UID_DEL_PANEL` en `firestore.rules` y desplegar reglas + hosting (`--project pedidos-rail-app-2025-87f2c`). (En espera pasiva hasta que `GestionRail` emita la primera sugerencia).
 - [ ] Completar precios faltantes en catálogo aprovechando el nuevo filtro *Solo Sin Precio* en Admin.
 - [ ] Validar comportamiento del nuevo diseño Clean Ops en móvil durante pedidos reales.
 
