@@ -30,6 +30,7 @@ let currentUser, userRole, userName, currentProv, currentLectorProv, userAllowed
 let allProducts = [], cart = {}, cartNotes = {}, favorites = new Set();
 let suggestions = {};
 let agoraInsights = {};
+let gestionRailSug = null;
 let v8_inputMode = 'direct'; // 'direct' | 'inventory'
 let inventoryCounts = {}; // { [pid]: number }
 let idealStocks = {}; // { [pid]: number }
@@ -1053,6 +1054,17 @@ function v8_renderTabla() {
 
     // Limpieza total del contenedor
     wrapper.innerHTML = "";
+
+    if (gestionRailSug) {
+        const banner = document.createElement("div");
+        banner.className = "v8-gr-banner";
+        const oriTxt = gestionRailSug.orientativo ? " · Cantidades orientativas" : "";
+        const btnHtml = gestionRailSug.aplicada
+            ? `<span style="font-weight:700; color:#1d4ed8;">✓ Precargada</span>`
+            : `<button type="button" class="v8-gr-banner-btn" onclick="v8_aplicarSugerenciaGestionRail()">Aplicar</button>`;
+        banner.innerHTML = `<div>📋 <b>Sugerencia GestionRail</b> (${gestionRailSug.lineas.length} prod.)${oriTxt}</div>${btnHtml}`;
+        wrapper.appendChild(banner);
+    }
     const groups = {};
     let hasItems = false;
     const searchEl = document.getElementById("v8-search-input");
@@ -1192,8 +1204,14 @@ function v8_renderTabla() {
             let controlAreaHtml = "";
             let idealBadgeHtml = "";
             const ins = agoraInsights ? agoraInsights[p.id] : null;
+            const grLinea = (gestionRailSug && gestionRailSug.mapById) ? gestionRailSug.mapById[p.id] : null;
             let agoraMetaHtml = "";
-            if (ins && ins.tipo === 'agora') {
+            if (grLinea) {
+                const stTxt = grLinea.existencias !== undefined ? `Stock: <b>${grLinea.existencias}</b>` : '';
+                const gsTxt = grLinea.gasto_semana !== undefined ? `Gasto/sem: <b>${grLinea.gasto_semana}</b>` : '';
+                const sep = (stTxt && gsTxt) ? ' · ' : '';
+                if (stTxt || gsTxt) agoraMetaHtml = `<div class="v8-agora-meta" id="agmeta_${p.id}">${stTxt}${sep}${gsTxt}</div>`;
+            } else if (ins && ins.tipo === 'agora') {
                 const desdeTxt = ins.desdeUltimoEnv !== null ? ` · Desde último: <b>${ins.desdeUltimoEnv}</b>` : '';
                 agoraMetaHtml = `<div class="v8-agora-meta" id="agmeta_${p.id}">Ágora 7d: <b>${ins.qty7dEnv}</b>${desdeTxt}</div>`;
             } else if (ins && ins.tipo === 'cadencia') {
@@ -1352,6 +1370,81 @@ function v8_toggleCat(cid) {
 }
 function v8_toggleFiltro(f) { haptic('light'); v8_filter = (v8_filter === f) ? 'todos' : f; v8_renderTabla(); }
 function v8_toggleExpansion() { haptic('light'); v8_expanded = !v8_expanded; v8_renderTabla(); }
+
+function v8_aplicarSugerenciaGestionRail() {
+    if (!gestionRailSug || !Array.isArray(gestionRailSug.lineas)) return;
+    gestionRailSug.lineas.forEach(l => {
+        if (l.cantidad > 0) cart[l.producto_id] = l.cantidad;
+    });
+    gestionRailSug.aplicada = true;
+    v8_escribirEnBorrador();
+    v8_renderTabla();
+    v8_actualizarValoresEnTabla();
+    if (typeof showToast === 'function') showToast("✅ Sugerencia de GestionRail aplicada", "success", 2500);
+}
+window.v8_aplicarSugerenciaGestionRail = v8_aplicarSugerenciaGestionRail;
+
+async function v8_cargarSugerenciaGestionRail(prov, snapHistDocs = []) {
+    gestionRailSug = null;
+    if (!prov) return;
+    try {
+        let docSnap = await db.collection("sugerencias").doc(prov).get();
+        if (!docSnap.exists) {
+            const allSug = await db.collection("sugerencias").get();
+            const targetNorm = prov.trim().toLowerCase();
+            docSnap = allSug.docs.find(d => d.id.trim().toLowerCase() === targetNorm) || null;
+        }
+        if (!docSnap || !docSnap.exists) return;
+
+        const data = docSnap.data() || {};
+        const hoy = new Date().toISOString().slice(0, 10);
+        if (data.para && data.para < hoy) return;
+
+        const genMs = data.generado ? new Date(data.generado).getTime() : 0;
+        const yaPedido = snapHistDocs.some(d => {
+            const pd = typeof d.data === 'function' ? d.data() : d;
+            if (!pd || pd.estado !== 'enviado') return false;
+            if (data.para && pd.fecha_corta && pd.fecha_corta >= data.para) return true;
+            if (genMs && pd.fecha) {
+                const pMs = pd.fecha.toMillis ? pd.fecha.toMillis() : new Date(pd.fecha).getTime();
+                if (pMs > genMs) return true;
+            }
+            return false;
+        });
+        if (yaPedido) return;
+
+        const validIds = new Set(allProducts.map(p => p.id));
+        const lineas = (Array.isArray(data.lineas) ? data.lineas : [])
+            .filter(l => l && l.producto_id && validIds.has(l.producto_id) && Number(l.cantidad) > 0)
+            .map(l => ({ ...l, cantidad: Number(l.cantidad) }));
+
+        if (lineas.length === 0) return;
+
+        const mapById = {};
+        lineas.forEach(l => { mapById[l.producto_id] = l; });
+
+        const borradorVacio = Object.keys(cart).length === 0;
+        gestionRailSug = {
+            para: data.para || hoy,
+            orientativo: !!data.orientativo,
+            lineas,
+            mapById,
+            aplicada: borradorVacio
+        };
+
+        if (borradorVacio) {
+            lineas.forEach(l => { cart[l.producto_id] = l.cantidad; });
+            v8_escribirEnBorrador();
+        }
+        if (!(document.activeElement && document.activeElement.tagName === 'INPUT')) {
+            v8_renderTabla();
+        } else {
+            v8_actualizarValoresEnTabla();
+        }
+    } catch (e) {
+        console.warn("No se pudo cargar sugerencias/" + prov + ":", e);
+    }
+}
 
 function v8_calcularSugerenciasBackground() {
     Promise.all([
@@ -1581,6 +1674,7 @@ function v8_calcularSugerenciasBackground() {
             } else {
                 v8_actualizarValoresEnTabla();
             }
+            v8_cargarSugerenciaGestionRail(currentProv, snapHist.docs || []);
         }).catch(e => { console.warn("Error en cálculo adaptativo de sugerencias:", e); });
 }
 
