@@ -1,5 +1,5 @@
 # Estado del Proyecto: Pedidos
-> Última actualización: 2026-12-09 13:55 | Versión: v12.2.0 | Rama: main
+> Última actualización: 2026-12-09 14:10 | Versión: v12.2.0 | Rama: main
 
 ## 1. Resumen y Arquitectura (Estable)
 - **Propósito:** App PWA de pedidos a proveedores y gestión de catálogo para Raíl, con panel Admin, asistente IA y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
@@ -14,19 +14,19 @@
 - 2026-12-04: Service Worker corregido para no interceptar peticiones externas de Firestore; versión cliente igualada a servidor para evitar bucles de recarga.
 - 2026-12-04 (`v12.0.0`): Hardening de seguridad (`firestore.rules`, retirada de API key en cliente), protección XSS/borrado y poda UI.
 - 2026-12-04 (`v12.2.0`): Rediseño visual *Clean Ops* en móvil y filtro *Solo Sin Precio* en Admin.
-- 2026-12-09: Alta de `Teainfusión` (8 prods, Amina), ampliación de `Mojitos` a 9 siropes (Cristina) conservando IDs `MOJITOS_*` existentes, y reasignación de monodosis de miércoles a Amina (`30` proveedores / `557` productos).
+- 2026-12-09: Cierre de catálogo Firestore (`30` proveedores / `556` productos): `Teainfusion` sin tilde (`TEAINFUSIO_*`, `Bebidas y Cafés`, Amina), `Mojitos` (`["Roberto","Cristina"]`, 9 siropes en `Bodega y Alcoholes`), alta de Cristina en `personal`, `VECINO_cafenescafemonodosis` (Amina) y limpieza de monodosis duplicados en `Makro`.
 
 ## 3. Estado Actual (Prod / Local)
-- **Funcionando:** `v12.2.0` sincronizada en `main...origin/main`. Catálogo Firestore actualizado a **30 proveedores / 557 productos**. Operativos Clean Ops móvil, filtro *Solo Sin Precio*, reglas Firestore con UID `panel@majecruz.es`, SW y sync Ágora en OMEN.
-- **Aviso operativo:** `"Cristina"` aún no tiene documento/email en la colección `personal` de Firestore (dar de alta en Admin → Personal con `nombre: "Cristina"` para que vea `Mojitos` en su móvil).
+- **Funcionando:** `v12.2.0` sincronizada en `main...origin/main`. Catálogo Firestore en **30 proveedores / 556 productos**. Cristina activa en Firebase Auth y `personal` (`rol: "worker"`); Amina y Cristina listas para ver sus catálogos en móvil.
+- **Errores conocidos / Deuda:** Existe `PASCUAL_nescafe` (sin precio, `Amina`) junto al nuevo `VECINO_cafenescafemonodosis` (`17.14`, `Amina`); valorar si conservar o retirar el de `Pascual`.
 
 ## 4. Próximos Pasos (Pendiente)
-- [ ] Dar de alta el correo de **Cristina** en la colección `personal` (`nombre: "Cristina"`, `rol: "worker"`) para que vea sus 9 siropes de `Mojitos` en el móvil.
+- [ ] Decidir si mantener o eliminar `PASCUAL_nescafe` (sin precio, asignado a Amina) tras el alta de `VECINO_cafenescafemonodosis`.
 - [ ] Revisar `C:\Users\MSI Roberto\Downloads\propuesta_catalogo_limpia.csv` (199 filas depuradas) antes de importar el resto de proveedores/precios de facturas Q4.
 - [ ] Completar precios faltantes en catálogo (`Sirope mojito fresa`, `Sirope mojito melón` y resto vía filtro *Solo Sin Precio*).
 
 ## 5. Última Sesión (Contexto de Reanudación)
 - **Hecho:**
-  - Estudio de viabilidad sobre `Facturas.zip` (848 PDFs, 85,7% texto seleccionable en Q4) y generación de borrador depurado `propuesta_catalogo_limpia.json`/`.csv` en `Downloads` (199 filas).
-  - Actualización en Firestore: creada `proveedores/Teainfusión` (8 prods → `Amina`), actualizados/completados los 9 siropes de `proveedores/Mojitos` (→ `Cristina`, excluyendo Tarta helada) y reasignados a `Amina` los monodosis de Ketchup/Mayonesa (`Pascual`, `Makro`), Sal (`Disbesa`) y Aceite (`Cerroliva`).
-- **Punto exacto donde se dejó:** Catálogo verificado en Firestore (`30` proveedores, `557` productos) y `ESTADO_PROYECTO.md` listo para commit/push en `main`.
+  - Verificada cuenta de Cristina en Firebase Auth y creado su documento en `personal` (`nombre: "Cristina"`, `rol: "worker"`).
+  - Migrada `proveedores/Teainfusión` → `proveedores/Teainfusion` (`TEAINFUSIO_*`, categoría `Bebidas y Cafés`, borrada la anterior), eliminados `MAKRO_ketchupmonodosis`/`MAKRO_mayonesamonodosis`, creado `VECINO_cafenescafemonodosis` (Amina) y retirado `Jose` de `proveedores/Mojitos.responsables`.
+- **Punto exacto donde se dejó:** Firestore verificado (`30` proveedores, `556` productos) y `main` limpio y sincronizado con `origin/main`.
