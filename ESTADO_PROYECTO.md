@@ -1,5 +1,5 @@
 # Estado del Proyecto: Pedidos
-> Última actualización: 2026-12-09 14:10 | Versión: v12.2.0 | Rama: main
+> Última actualización: 2026-12-10 17:00 | Versión: v12.2.0 | Rama: main
 
 ## 1. Resumen y Arquitectura (Estable)
 - **Propósito:** App PWA de pedidos a proveedores y gestión de catálogo para Raíl, con panel Admin, asistente IA y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
@@ -14,19 +14,19 @@
 - 2026-12-04: Service Worker corregido para no interceptar peticiones externas de Firestore; versión cliente igualada a servidor para evitar bucles de recarga.
 - 2026-12-04 (`v12.0.0`): Hardening de seguridad (`firestore.rules`, retirada de API key en cliente), protección XSS/borrado y poda UI.
 - 2026-12-04 (`v12.2.0`): Rediseño visual *Clean Ops* en móvil y filtro *Solo Sin Precio* en Admin.
-- 2026-12-09: Cierre de catálogo Firestore (`30` proveedores / `556` productos): `Teainfusion` sin tilde (`TEAINFUSIO_*`, `Bebidas y Cafés`, Amina), `Mojitos` (`["Roberto","Cristina"]`, 9 siropes en `Bodega y Alcoholes`), alta de Cristina en `personal`, `VECINO_cafenescafemonodosis` (Amina) y limpieza de monodosis duplicados en `Makro`.
+- 2026-12-10: Migración masiva de catálogo Firestore tras cruce con GestionRail (`34` proveedores / `615` productos, backup en `Downloads/backup_pedidos_firestore_20261210.json`): altas de `Cafento`, `Ibero express`, `Mahou`, `Jasa` y `Teorey`; migración `Mojitos` → `Teorey` (9 `TEOREY_*`, `Mojitos` eliminado); 10 traslados (`JASA_*`/`SUPECO_*` + borradores) + purga de 2 mermeladas duplicadas en `Pascual`; alta de 61 productos nuevos (con precios/IVA de facturas/CSV donde existían).
 
 ## 3. Estado Actual (Prod / Local)
-- **Funcionando:** `v12.2.0` sincronizada en `main...origin/main`. Catálogo Firestore en **30 proveedores / 556 productos**. Cristina activa en Firebase Auth y `personal` (`rol: "worker"`); Amina y Cristina listas para ver sus catálogos en móvil.
-- **Errores conocidos / Deuda:** Existe `PASCUAL_nescafe` (sin precio, `Amina`) junto al nuevo `VECINO_cafenescafemonodosis` (`17.14`, `Amina`); valorar si conservar o retirar el de `Pascual`.
+- **Funcionando:** `v12.2.0` sincronizada en `main...origin/main`. Catálogo Firestore verificado en **34 proveedores / 615 productos** (`Mojitos` eliminado; 4 falsos positivos y `REYESMAGOS_alhambra1925`, `REYESMAGOS_coronita`, `COMIMPORT_minishoyushodasalsasoja` intactos).
+- **Errores conocidos / Deuda:** Existe `PASCUAL_nescafe` (sin precio, `Amina`) junto a `VECINO_cafenescafemonodosis` (`17.14`, `Amina`). Repo en OMEN (`/mnt/d/03_Trabajo/Pedidos`) sigue en `8fd6612` (pendiente `git pull` cuando se toque OMEN).
 
 ## 4. Próximos Pasos (Pendiente)
-- [ ] Decidir si mantener o eliminar `PASCUAL_nescafe` (sin precio, asignado a Amina) tras el alta de `VECINO_cafenescafemonodosis`.
-- [ ] Revisar `C:\Users\MSI Roberto\Downloads\propuesta_catalogo_limpia.csv` (199 filas depuradas) antes de importar el resto de proveedores/precios de facturas Q4.
-- [ ] Completar precios faltantes en catálogo (`Sirope mojito fresa`, `Sirope mojito melón` y resto vía filtro *Solo Sin Precio*).
+- [ ] Asignar responsables definitivos a los 4 proveedores nuevos (`Cafento`, `Ibero express`, `Mahou`, `Jasa`) y completar precios faltantes vía filtro *Solo Sin Precio* en Admin.
+- [ ] Sincronizar mapeo de `GestionRail` con los nuevos IDs (`TEOREY_*`, `JASA_*`, `SUPECO_*`) para `sugerencias/{proveedor}`.
+- [ ] Decidir si mantener o eliminar `PASCUAL_nescafe` (sin precio, `Amina`) y revisar solapes de `Sabormex` vs `Ibero express` y `Dibece` vs `Cafento`.
 
 ## 5. Última Sesión (Contexto de Reanudación)
 - **Hecho:**
-  - Verificada cuenta de Cristina en Firebase Auth y creado su documento en `personal` (`nombre: "Cristina"`, `rol: "worker"`).
-  - Migrada `proveedores/Teainfusión` → `proveedores/Teainfusion` (`TEAINFUSIO_*`, categoría `Bebidas y Cafés`, borrada la anterior), eliminados `MAKRO_ketchupmonodosis`/`MAKRO_mayonesamonodosis`, creado `VECINO_cafenescafemonodosis` (Amina) y retirado `Jose` de `proveedores/Mojitos.responsables`.
-- **Punto exacto donde se dejó:** Firestore verificado (`30` proveedores, `556` productos) y `main` limpio y sincronizado con `origin/main`.
+  - Auditoría completa de solo lectura (repo, OMEN, Firebase) y cruce de 66 altas + 17 traslados de GestionRail contra Firestore.
+  - Backup íntegro en `C:\Users\MSI Roberto\Downloads\backup_pedidos_firestore_20261210.json` (`512.4 KB`) y ejecución verificada de migración masiva en Firestore (`30/556` → `34/615`).
+- **Punto exacto donde se dejó:** Firestore en **34 proveedores / 615 productos**, temporales eliminados y `main` limpio y sincronizado con `origin/main`.
