@@ -3,14 +3,14 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=12.2.0';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=12.2.0';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=12.2.0';
-import { db, auth } from './modules/firebase-init.js?v=12.2.0';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=12.2.0';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=12.2.0';
-import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=12.2.0';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=12.2.0';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=12.2.2';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=12.2.2';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=12.2.2';
+import { db, auth } from './modules/firebase-init.js?v=12.2.2';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=12.2.2';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=12.2.2';
+import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=12.2.2';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=12.2.2';
 
 
 
@@ -598,25 +598,24 @@ function v8_actualizarValoresEnTabla() {
     document.getElementById("v8-totalCount").innerText = Object.keys(cart).length;
 }
 
-function v8_escribirEnBorrador() {
+function v8_escribirEnBorrador(revisadoPorUsuario = true) {
     if (writeDebounceTimer) clearTimeout(writeDebounceTimer);
+    const provTarget = currentProv;
+    const revisadoFlag = Boolean(revisadoPorUsuario);
     writeDebounceTimer = setTimeout(() => {
-        const docRef = db.collection("borradores").doc(currentProv);
+        const docRef = db.collection("borradores").doc(provTarget);
+        const payload = {
+            items: cart,
+            notas: cartNotes,
+            lastUpdate: new Date(),
+            user: userName,
+            revisadoPorUsuario: revisadoFlag
+        };
         docRef.get().then(snap => {
             if (snap.exists) {
-                docRef.update({
-                    items: cart,
-                    notas: cartNotes,
-                    lastUpdate: new Date(),
-                    user: userName
-                }).then(() => { writeDebounceTimer = null; });
+                docRef.update(payload).then(() => { writeDebounceTimer = null; });
             } else {
-                docRef.set({
-                    items: cart,
-                    notas: cartNotes,
-                    lastUpdate: new Date(),
-                    user: userName
-                }).then(() => { writeDebounceTimer = null; });
+                docRef.set(payload).then(() => { writeDebounceTimer = null; });
             }
         }).catch(e => console.error("Error guardando:", e));
     }, 500);
@@ -1434,7 +1433,7 @@ async function v8_cargarSugerenciaGestionRail(prov, snapHistDocs = []) {
 
         if (borradorVacio) {
             lineas.forEach(l => { cart[l.producto_id] = l.cantidad; });
-            v8_escribirEnBorrador();
+            v8_escribirEnBorrador(false);
         }
         if (!(document.activeElement && document.activeElement.tagName === 'INPUT')) {
             v8_renderTabla();
@@ -1795,6 +1794,11 @@ function guardarPedidoFinal() {
         items: cart,
         notas: cartNotes
     }, { merge: true }).then(() => {
+        if (currentProv) {
+            db.collection("borradores").doc(currentProv).update({
+                revisadoPorUsuario: firebase.firestore.FieldValue.delete()
+            }).catch(() => {});
+        }
         haptic('success');
         if (!navigator.onLine) {
             showToast("📴 Guardado OFFLINE. Se subirá al recuperar conexión.", "info", 4000);

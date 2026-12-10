@@ -1,5 +1,5 @@
 # Estado del Proyecto: Pedidos
-> Última actualización: 2026-12-10 20:00 | Versión: v12.2.0 | Rama: main
+> Última actualización: 2026-12-10 20:20 | Versión: v12.2.2 | Rama: main
 
 ## 1. Resumen y Arquitectura (Estable)
 - **Propósito:** App PWA de pedidos a proveedores y gestión de catálogo para Raíl, con panel Admin, asistente IA y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
@@ -13,21 +13,20 @@
 - 2026-12-01: Integración de consumo real Ágora TPV + histórico de facturas 6m con tope de cordura en sugerencias y relleno de precios faltantes.
 - 2026-12-04: Service Worker corregido para no interceptar peticiones externas de Firestore; versión cliente igualada a servidor para evitar bucles de recarga.
 - 2026-12-04 (`v12.0.0`): Hardening de seguridad (`firestore.rules`, retirada de API key en cliente), protección XSS/borrado y poda UI.
-- 2026-12-04 (`v12.2.0`): Rediseño visual *Clean Ops* en móvil y filtro *Solo Sin Precio* en Admin.
-- 2026-12-10 (Tanda 1 + Agenda): Migración masiva (`30/556` → `34/615`), activación de `Amina` en `Cafento`/`Ibero express`/`Mahou` y carga de `diasPedido`/`avisarA` en 20 proveedores.
-- 2026-12-10 (Tanda 2): Alta de `Comabu` (`["Roberto","Jazmín","Amina"]`, `L`) y `La casa de la carne` (`["Roberto","Jazmín"]`, `L/V`), suma de `Jose` a `Mahou`, 4 traslados de cervezas a `Mahou` con migración limpia de `borradores/Reyes magos` → `borradores/Mahou` (`FieldValue.delete()`), normalización `REYESMAGOS_limoncelo` → `"Limoncello"`, y 12 altas nuevas (`36` proveedores / `627` productos; `Mercadona/MERCADONA_pinaenagua` intacto).
+- 2026-12-10 (Tandas 1 y 2): Catálogo ampliado y verificado en **`36` proveedores / `627` productos** (`Comabu`, `La casa de la carne`, `Cafento`, `Ibero express`, `Mahou`, `Jasa`, `Teorey`; `Mojitos` eliminado; 22 proveedores con `diasPedido`/`avisarA`).
+- 2026-12-10 (`v12.2.2`): Alineados `responsables` en `Argal` (+`Flor`), `Hiper Usera` (+`Jazmín`) y `Vecino` (+`Miguel`), e implementado flag `revisadoPorUsuario` en `borradores/{prov}` (`false` al autocargar `sugerencias/{prov}`, `true` en edición manual, borrado limpio al enviar pedido) desplegado en Firebase Hosting.
 
 ## 3. Estado Actual (Prod / Local)
-- **Funcionando:** `v12.2.0` sincronizada en `main...origin/main`. Catálogo Firestore verificado en **36 proveedores / 627 productos**; 22 proveedores con `diasPedido`/`avisarA` y borradores sin huérfanos.
-- **Errores conocidos / Deuda:** `PASCUAL_nescafe` (sin precio, `Amina`) coexiste con `VECINO_cafenescafemonodosis` (`17.14`, `Amina`). Repo en OMEN (`/mnt/d/03_Trabajo/Pedidos`) sigue en `8fd6612`.
+- **Funcionando:** `v12.2.2` desplegada en Firebase Hosting (`pedidos-rail-app-2025-87f2c`, SW `rail-app-cache-v12.2.2`, `system/config` en `12.2.2`) y sincronizada en `main...origin/main`. Catálogo Firestore en **36 proveedores / 627 productos**.
+- **Errores conocidos / Deuda:** `PASCUAL_nescafe` (sin precio, `Amina`) coexiste con `VECINO_cafenescafemonodosis` (`17.14`, `Amina`). Repo en OMEN (`/mnt/d/03_Trabajo/Pedidos`) sigue en `8fd6612`. Bot de WhatsApp (`Horarios`) sigue sin tocar, operando en modo actual.
 
 ## 4. Próximos Pasos (Pendiente)
+- [ ] Conectar `Horarios/public-app/whatsapp-bot/pedidos_reminder.js` a `diasPedido`, `avisarA` y `revisadoPorUsuario` en Firestore (y retirar/unificar la copia obsoleta en `Pedidos/scripts/pedidos_reminder.js`).
 - [ ] Confirmar encargado de `Jasa` y completar precios faltantes vía filtro *Solo Sin Precio* en Admin.
-- [ ] Adaptar `scripts/pedidos_reminder.js` para leer `diasPedido` y `avisarA` dinámicamente desde Firestore (revisando desfases en `Argal`, `Hiper Usera` y `Vecino`).
-- [ ] Resincronizar catálogo de `GestionRail` con los nuevos IDs (`TEOREY_*`, `JASA_*`, `SUPECO_*`, `MAHOU_*`, `COMABU_*`, `LACASADELA_*`, `DIBECE_aguabotella`).
+- [ ] Sincronizar repo `Pedidos` en OMEN (`git pull`) cuando se haga el despliegue del bot.
 
 ## 5. Última Sesión (Contexto de Reanudación)
 - **Hecho:**
-  - Backup Tanda 2 en `C:\Users\MSI Roberto\Downloads\backup_pedidos_firestore_20261210_tanda2.json` (`546.4 KB`) y migración (`34/615` → `36/627`).
-  - Ajustada `unidad` de `proveedores/Supeco/productos/SUPECO_azucar`: `"Saco"` → `"Paquete 1 kg"` (resto de campos intactos).
-- **Punto exacto donde se dejó:** Firestore verificado (`36` proveedores / `627` productos, borradores limpios) y `main` limpio y sincronizado con `origin/main`.
+  - Actualizados `responsables` en Firestore: `Argal` (+`Flor`), `Hiper Usera` (+`Jazmín`) y `Vecino` (+`Miguel`).
+  - Añadido `revisadoPorUsuario` en `public/js/main.js` (`v8_escribirEnBorrador`, `v8_cargarSugerenciaGestionRail`, `guardarPedidoFinal`), sincronizada versión a `v12.2.2` y desplegado Hosting.
+- **Punto exacto donde se dejó:** `v12.2.2` en producción (Hosting) y `main` limpio y sincronizado con `origin/main`.
