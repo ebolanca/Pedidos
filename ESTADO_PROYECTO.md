@@ -1,5 +1,5 @@
 # Estado del Proyecto: Pedidos
-> Última actualización: 2026-12-10 20:50 | Versión: v12.2.2 | Rama: main
+> Última actualización: 2026-12-10 20:54 | Versión: v12.2.2 | Rama: main
 
 ## 1. Resumen y Arquitectura (Estable)
 - **Propósito:** App PWA de pedidos a proveedores y gestión de catálogo para Raíl, con panel Admin, asistente IA y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
@@ -17,6 +17,7 @@
 - 2026-12-10 (`v12.2.2`): Alineados `responsables` en `Argal` (+`Flor`), `Hiper Usera` (+`Jazmín`) y `Vecino` (+`Miguel`), e implementado flag `revisadoPorUsuario` en `borradores/{prov}` (`false` al autocargar `sugerencias/{prov}`, `true` en edición manual, borrado limpio al enviar pedido) desplegado en Firebase Hosting.
 - 2026-12-10 (Ola 1 Seguridad): Blindado `firestore.rules` (`isSignedIn()` exige alta en `personal/{email}` o `isAdmin()`, `pedidos` limita `create` al propio email y `update`/`delete` a `isAdmin()`, UID GestionRail `j4uRPgNTfzVpgGLZsixn6KtvMPj2` aislado solo a `read` en `proveedores`/`productos` y `write` validado en `sugerencias`).
 - 2026-12-10 (Ola 2 Seguridad): Migrados secretos en OMEN a `/home/roberto/.secrets/` (`0600` ext4) eliminando copias en `/mnt/d/03_Trabajo/`; endurecido `sync_agora_omen.js` con pinning SHA-256 de host key SSH de `ELRAIL`, `keepaliveInterval: 10000`, timeout global `120s` y timeout HTTP `20s`.
+- 2026-12-10 (Ola 3 Seguridad): Restringidos a `127.0.0.1` en OMEN 7 contenedores internos (`portainer`, `paperless-ollama`, `paperless-ai`, `jdownloader`, `prompter`, `dashboard`, `vaultwarden`) sin afectar Caddy, Home Assistant, PM2 ni SSH saliente a `ELRAIL`; bloque UFW + ACL Tailscale listo para activar con `sudo`.
 
 ## 3. Estado Actual (Prod / Local)
 - **Funcionando:** `v12.2.2` desplegada en Firebase Hosting (`pedidos-rail-app-2025-87f2c`, SW `rail-app-cache-v12.2.2`, `system/config` en `12.2.2`) y sincronizada en `main...origin/main` (local MSI y OMEN `/mnt/d/03_Trabajo/Pedidos`). Catálogo Firestore en **36 proveedores / 627 productos**. `pedidos-agora-sync` online leyendo de `/home/roberto/.secrets/`.
@@ -29,6 +30,6 @@
 
 ## 5. Última Sesión (Contexto de Reanudación)
 - **Hecho:**
-  - Ola 1: Endurecido y desplegado `firestore.rules` en `pedidos-rail-app-2025-87f2c`.
-  - Ola 2: Endurecido `scripts/agora_sync/sync_agora_omen.js` (pinning SSH SHA-256, keepalive, timeouts 120s/20s, prioridad `/home/roberto/.secrets/`), sincronizado en OMEN, purgadas copias en `/mnt/d/03_Trabajo/` y verificado `pedidos-agora-sync` online.
-- **Punto exacto donde se dejó:** `v12.2.2` + Olas 1 y 2 aplicadas en producción (Hosting + OMEN) y `main` limpio y sincronizado con `origin/main`.
+  - Olas 1–2: Blindado `firestore.rules` en `pedidos-rail-app-2025-87f2c`, endurecido `sync_agora_omen.js` (pinning SSH SHA-256, timeouts, `/home/roberto/.secrets/` `0600`) y purgadas copias NTFS en OMEN.
+  - Ola 3: Cerrados a `127.0.0.1` 7 contenedores internos Docker en OMEN (`portainer`, `ollama`, `paperless-ai`, `jdownloader`, `prompter`, `dashboard`, `vaultwarden`) verificando PM2, Caddy HTTPS y SSH saliente a `ELRAIL`; entregado bloque UFW + ACL Tailscale.
+- **Punto exacto donde se dejó:** `v12.2.2` + Olas 1–3 (bindings Docker cerrados; pendiente solo ejecutar bloque `sudo ufw` en OMEN y ACL en consola Tailscale).
