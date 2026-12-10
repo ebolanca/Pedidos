@@ -31,12 +31,20 @@ const PREFIXES = [
     'postre ', 'sandwich ', 'tosta ', 'combi ', 'salsa ', 'hot dog '
 ];
 
+const ELRAIL_PINNED_HOST_SHA256 = new Set([
+    'fef32f451a6b662560784879c67a34d8be043fafb9795bb3faa2246fc5b788df', // ssh-ed25519
+    '337555f3b0802f058d2cf25fa1f4cc42b4be6e00cc55bfb54f6ee827a687ece1', // ecdsa-sha2-nistp256
+    '180170229e6d5802d400075c76ad072f8fee5d9df25d0da1a41a685c45c9c12a'  // ssh-rsa
+]);
+
 function initFirestore() {
     const candidates = [
+        process.env.GOOGLE_APPLICATION_CREDENTIALS,
+        '/home/roberto/.secrets/pedidos-service-account.json',
         path.resolve(__dirname, '../../pedidos-service-account.json'),
         path.resolve(__dirname, '../../../pedidos-service-account.json'),
         path.resolve(process.cwd(), 'pedidos-service-account.json')
-    ];
+    ].filter(Boolean);
     const saPath = candidates.find(p => fs.existsSync(p));
     if (!saPath) {
         throw new Error('No se encuentra pedidos-service-account.json');
@@ -49,10 +57,12 @@ function initFirestore() {
 
 function loadSshConfig() {
     const candidates = [
+        process.env.ELRAIL_SSH_CONFIG,
+        '/home/roberto/.secrets/elrail-ssh.json',
         path.resolve(__dirname, '../../elrail-ssh.json'),
         path.resolve(__dirname, '../../../elrail-ssh.json'),
         path.resolve(process.cwd(), 'elrail-ssh.json')
-    ];
+    ].filter(Boolean);
     const cfgPath = candidates.find(p => fs.existsSync(p));
     const fileCfg = cfgPath ? JSON.parse(fs.readFileSync(cfgPath, 'utf8')) : {};
     const host = process.env.ELRAIL_HOST || fileCfg.host;
@@ -62,7 +72,26 @@ function loadSshConfig() {
     if (!host || !username || !password) {
         throw new Error('Falta configuracion SSH de ELRAIL (elrail-ssh.json o ELRAIL_HOST/USER/PASS)');
     }
-    return { host, port, username, password, readyTimeout: 15000 };
+    const allowedHashes = process.env.ELRAIL_HOST_SHA256
+        ? new Set(process.env.ELRAIL_HOST_SHA256.split(',').map(h => h.trim().toLowerCase()).filter(Boolean))
+        : ELRAIL_PINNED_HOST_SHA256;
+    return {
+        host,
+        port,
+        username,
+        password,
+        readyTimeout: 15000,
+        keepaliveInterval: 10000,
+        keepaliveCountMax: 3,
+        hostHash: 'sha256',
+        hostVerifier: (hashedKey) => {
+            const ok = allowedHashes.has(String(hashedKey || '').toLowerCase());
+            if (!ok) {
+                console.error(`❌ [SSH] Huella SHA-256 inesperada para ${host}: ${hashedKey}`);
+            }
+            return ok;
+        }
+    };
 }
 
 function norm(s) {
@@ -113,7 +142,7 @@ function addDaysStr(baseDate, deltaDays) {
 
 function fetchUrl(url, maxRedirects = 5) {
     return new Promise((resolve, reject) => {
-        https.get(url, { headers: { 'User-Agent': 'RailAgoraSync/1.0' } }, (res) => {
+        const req = https.get(url, { headers: { 'User-Agent': 'RailAgoraSync/1.0' }, timeout: 20000 }, (res) => {
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && maxRedirects > 0) {
                 res.resume();
                 return resolve(fetchUrl(res.headers.location, maxRedirects - 1));
@@ -125,7 +154,11 @@ function fetchUrl(url, maxRedirects = 5) {
             const chunks = [];
             res.on('data', c => chunks.push(c));
             res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-        }).on('error', reject);
+        });
+        req.on('timeout', () => {
+            req.destroy(new Error(`Timeout HTTP (20s) al descargar ${url}`));
+        });
+        req.on('error', reject);
     });
 }
 
@@ -318,11 +351,24 @@ $conn.Close()
     const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
     return new Promise((resolve, reject) => {
         const conn = new SshClient();
+        let settled = false;
+        const finish = (err, result) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(execTimer);
+            if (err) reject(err);
+            else resolve(result);
+        };
+        const execTimer = setTimeout(() => {
+            try { conn.end(); } catch (_) {}
+            finish(new Error('SSH timeout global (120000ms) esperando respuesta de PowerShell en ELRAIL'));
+        }, 120000);
+
         conn.on('ready', () => {
             conn.exec(`powershell -NoProfile -EncodedCommand ${encoded}`, (err, stream) => {
                 if (err) {
                     conn.end();
-                    return reject(err);
+                    return finish(err);
                 }
                 let out = '';
                 let errOut = '';
@@ -331,12 +377,12 @@ $conn.Close()
                 stream.on('close', (code) => {
                     conn.end();
                     if (code !== 0) {
-                        return reject(new Error(`SSH comando fallo (code ${code}): ${errOut}`));
+                        return finish(new Error(`SSH comando fallo (code ${code}): ${errOut}`));
                     }
-                    resolve(parseSqlOutput(out));
+                    finish(null, parseSqlOutput(out));
                 });
             });
-        }).on('error', reject).connect(sshCfg);
+        }).on('error', (err) => finish(err)).connect(sshCfg);
     });
 }
 
