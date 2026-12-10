@@ -1,5 +1,5 @@
 # Estado del Proyecto: Pedidos
-> Última actualización: 2026-12-10 19:57 | Versión: v12.2.0 | Rama: main
+> Última actualización: 2026-12-10 20:00 | Versión: v12.2.0 | Rama: main
 
 ## 1. Resumen y Arquitectura (Estable)
 - **Propósito:** App PWA de pedidos a proveedores y gestión de catálogo para Raíl, con panel Admin, asistente IA y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
@@ -28,6 +28,6 @@
 
 ## 5. Última Sesión (Contexto de Reanudación)
 - **Hecho:**
-  - Backup Tanda 2 en `C:\Users\MSI Roberto\Downloads\backup_pedidos_firestore_20261210_tanda2.json` (`546.4 KB`).
-  - Ejecutada Tanda 2 en Firestore (`34/615` → `36/627`): `Comabu`, `La casa de la carne`, `Jose` añadido a `Mahou`, 4 traslados a `Mahou` + limpieza de claves huérfanas en `borradores/Reyes magos` y `borradores/Pascual`, normalización de `Limoncello` y 12 altas nuevas.
+  - Backup Tanda 2 en `C:\Users\MSI Roberto\Downloads\backup_pedidos_firestore_20261210_tanda2.json` (`546.4 KB`) y migración (`34/615` → `36/627`).
+  - Ajustada `unidad` de `proveedores/Supeco/productos/SUPECO_azucar`: `"Saco"` → `"Paquete 1 kg"` (resto de campos intactos).
 - **Punto exacto donde se dejó:** Firestore verificado (`36` proveedores / `627` productos, borradores limpios) y `main` limpio y sincronizado con `origin/main`.
