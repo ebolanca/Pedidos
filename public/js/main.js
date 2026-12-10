@@ -3,14 +3,14 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=12.2.2';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=12.2.2';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=12.2.2';
-import { db, auth } from './modules/firebase-init.js?v=12.2.2';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=12.2.2';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=12.2.2';
-import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=12.2.2';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=12.2.2';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=12.2.3';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=12.2.3';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=12.2.3';
+import { db, auth } from './modules/firebase-init.js?v=12.2.3';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=12.2.3';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=12.2.3';
+import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=12.2.3';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=12.2.3';
 
 
 
@@ -1887,6 +1887,9 @@ function v8_generarTextoResumen(pedidoData = null) {
     lineas.sort((a, b) => a.nombre.localeCompare(b.nombre));
     lineas.forEach(l => { t += `▪️ ${l.qty} ${l.unidad} - ${l.nombre}${l.nota}\n`; });
     t += `--------------------------------`;
+    if (prov === 'Reyes magos') {
+        t += `\n⚠️ NOTA: Todas las botellas son formato 1 LITRO salvo las indicadas en 0,70 L.`;
+    }
     return t;
 }
 
