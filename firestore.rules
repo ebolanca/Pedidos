@@ -49,7 +49,7 @@ service cloud.firestore {
     }
 
     match /pedidos/{pedidoId} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() || isGestionRail();
       allow create: if isSignedIn() && (
         isAdmin()
         || (
@@ -70,12 +70,12 @@ service cloud.firestore {
     }
 
     match /agora_consumo/{docId} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() || isGestionRail();
       allow write: if false;
     }
 
     match /agora_consumo_diario/{docId} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() || isGestionRail();
       allow write: if false;
     }
 

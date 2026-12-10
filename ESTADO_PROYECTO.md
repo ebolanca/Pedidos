@@ -1,5 +1,5 @@
 # Estado del Proyecto: Pedidos
-> Última actualización: 2026-12-10 22:17 | Versión: v12.2.4 | Rama: main
+> Última actualización: 2026-12-10 22:36 | Versión: v12.2.4 | Rama: main
 
 ## 1. Resumen y Arquitectura (Estable)
 - **Propósito:** App PWA de pedidos a proveedores y gestión de catálogo para Raíl, con panel Admin, asistente IA y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
@@ -12,11 +12,11 @@
 ## 2. Decisiones Técnicas Vigentes
 - 2026-12-01: Integración de consumo real Ágora TPV + histórico de facturas 6m con tope de cordura en sugerencias y relleno de precios faltantes.
 - 2026-12-04 (`v12.0.0`): Hardening de seguridad (`firestore.rules`, retirada de API key en cliente), protección XSS/borrado y SW sin interceptar peticiones externas.
-- 2026-12-10 (`v12.2.2`–`v12.2.3`): Catálogo ampliado (`36` proveedores), `diasPedido`/`avisarA` en 22 proveedores, `revisadoPorUsuario` en `borradores/{prov}`, alta `JASA_carneburgermixta`, normalización `Botella 1 L` / `0.70 L` y nota automática 1 L en `Reyes magos`.
-- 2026-12-10 (`v12.2.4`): Limpieza visual de `" litro"` en resúmenes `1 L` (`main.js`) y purgas controladas en Firestore (`13` duplicados en `Sabormex`/`Dibece` + `6` infusiones en `Dibece` con equivalente confirmado en `Teainfusion`, conservando `DIBECE_infusiontila` y `DIBECE_infusiontenegroconcanela` al no existir en `Teainfusion`).
+- 2026-12-10 (`v12.2.2`–`v12.2.4`): Catálogo actualizado (`36` proveedores / `609` productos tras purgas controladas en `Sabormex` y `Dibece`), `diasPedido`/`avisarA` en 22 proveedores, `revisadoPorUsuario` en `borradores/{prov}`, normalización `Botella 1 L` / `0.70 L` + nota 1 L y limpieza visual `" litro"` en `Reyes magos`.
+- 2026-12-10 (hotfix `firestore.rules`): Restaurada lectura (`allow read: if isSignedIn() || isGestionRail()`) en `pedidos`, `agora_consumo` y `agora_consumo_diario` (manteniendo cerradas escrituras y `personal`/`borradores`/`agora_config`/`system`), y `REYESMAGOS_rivessinmanzana` igualado a `unidad: "Botellas"`.
 
 ## 3. Estado Actual (Prod / Local)
-- **Funcionando:** `v12.2.4` desplegada en Firebase Hosting (`pedidos-rail-app-2025-87f2c`, SW `rail-app-cache-v12.2.4`, `system/config` en `12.2.4`) y sincronizada en `main...origin/main`. Catálogo Firestore en **36 proveedores / 609 productos**.
+- **Funcionando:** `v12.2.4` y `firestore.rules` desplegadas en `pedidos-rail-app-2025-87f2c`; sincronizado en `main...origin/main` y OMEN (`/mnt/d/03_Trabajo/Pedidos`). Catálogo Firestore en **36 proveedores / 609 productos**.
 - **Errores conocidos / Deuda:** `Dibece` conserva `DIBECE_infusiontila` y `DIBECE_infusiontenegroconcanela` (sin equivalente en `Teainfusion`). `PASCUAL_nescafe` coexiste con `VECINO_cafenescafemonodosis` y `REYESMAGOS_cachaca` con `REYESMAGOS_cachaza`.
 
 ## 4. Próximos Pasos (Pendiente)
@@ -26,6 +26,6 @@
 
 ## 5. Última Sesión (Contexto de Reanudación)
 - **Hecho:**
-  - Backup `C:\Users\MSI Roberto\Downloads\backup_pedidos_firestore_20261210_infusiones.json` (`548.0 KB`) y purga controlada de `6` infusiones en `Dibece` con equivalente confirmado en `Teainfusion` (`0` referencias activas).
-  - Conservadas `DIBECE_infusiontenegroconcanela` y `DIBECE_infusiontila` por no existir en `Teainfusion`; conteo verificado en **`36` proveedores / `609` productos**.
-- **Punto exacto donde se dejó:** `v12.2.4` en producción (`36` proveedores / `609` productos) y `main` limpio y sincronizado con `origin/main`.
+  - Restaurado `allow read: if isSignedIn() || isGestionRail();` en `pedidos`, `agora_consumo` y `agora_consumo_diario` en `firestore.rules` y desplegado `--only firestore:rules`.
+  - Actualizado `REYESMAGOS_rivessinmanzana.unidad` de `"Cajas"` a `"Botellas"` (verificado junto a `REYESMAGOS_rivessinmelocoton`).
+- **Punto exacto donde se dejó:** Reglas y catálogo desplegados (`36` proveedores / `609` productos) y `main` + OMEN sincronizados.
