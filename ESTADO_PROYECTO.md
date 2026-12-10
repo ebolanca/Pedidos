@@ -1,5 +1,5 @@
 # Estado del Proyecto: Pedidos
-> Última actualización: 2026-12-10 20:20 | Versión: v12.2.2 | Rama: main
+> Última actualización: 2026-12-10 20:37 | Versión: v12.2.2 | Rama: main
 
 ## 1. Resumen y Arquitectura (Estable)
 - **Propósito:** App PWA de pedidos a proveedores y gestión de catálogo para Raíl, con panel Admin, asistente IA y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
@@ -15,6 +15,7 @@
 - 2026-12-04 (`v12.0.0`): Hardening de seguridad (`firestore.rules`, retirada de API key en cliente), protección XSS/borrado y poda UI.
 - 2026-12-10 (Tandas 1 y 2): Catálogo ampliado y verificado en **`36` proveedores / `627` productos** (`Comabu`, `La casa de la carne`, `Cafento`, `Ibero express`, `Mahou`, `Jasa`, `Teorey`; `Mojitos` eliminado; 22 proveedores con `diasPedido`/`avisarA`).
 - 2026-12-10 (`v12.2.2`): Alineados `responsables` en `Argal` (+`Flor`), `Hiper Usera` (+`Jazmín`) y `Vecino` (+`Miguel`), e implementado flag `revisadoPorUsuario` en `borradores/{prov}` (`false` al autocargar `sugerencias/{prov}`, `true` en edición manual, borrado limpio al enviar pedido) desplegado en Firebase Hosting.
+- 2026-12-10 (Ola 1 Seguridad): Blindado `firestore.rules` (`isSignedIn()` exige alta en `personal/{email}` o `isAdmin()`, `pedidos` limita `create` al propio email y `update`/`delete` a `isAdmin()`, UID GestionRail `j4uRPgNTfzVpgGLZsixn6KtvMPj2` aislado solo a `read` en `proveedores`/`productos` y `write` validado en `sugerencias`).
 
 ## 3. Estado Actual (Prod / Local)
 - **Funcionando:** `v12.2.2` desplegada en Firebase Hosting (`pedidos-rail-app-2025-87f2c`, SW `rail-app-cache-v12.2.2`, `system/config` en `12.2.2`) y sincronizada en `main...origin/main`. Catálogo Firestore en **36 proveedores / 627 productos**.
@@ -27,6 +28,6 @@
 
 ## 5. Última Sesión (Contexto de Reanudación)
 - **Hecho:**
-  - Actualizados `responsables` en Firestore: `Argal` (+`Flor`), `Hiper Usera` (+`Jazmín`) y `Vecino` (+`Miguel`).
-  - Añadido `revisadoPorUsuario` en `public/js/main.js` (`v8_escribirEnBorrador`, `v8_cargarSugerenciaGestionRail`, `guardarPedidoFinal`), sincronizada versión a `v12.2.2` y desplegado Hosting.
-- **Punto exacto donde se dejó:** `v12.2.2` en producción (Hosting) y `main` limpio y sincronizado con `origin/main`.
+  - Auditoría de seguridad en solo lectura (`Pedidos`, `Horarios` y `OMEN`) y ejecución de Ola 1 (reglas Firebase).
+  - Endurecido y desplegado `firestore.rules` (`--only firestore:rules --project pedidos-rail-app-2025-87f2c`) tras verificar consultas reales en `main.js`/`admin.js`.
+- **Punto exacto donde se dejó:** `v12.2.2` + `firestore.rules` blindado en producción y `main` limpio y sincronizado con `origin/main`.

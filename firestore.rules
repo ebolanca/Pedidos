@@ -1,14 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isSignedIn() {
+    function isBaseAuth() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider != 'anonymous'
         && request.auth.token.email != null;
     }
 
+    function isGestionRail() {
+      return request.auth != null
+        && request.auth.uid == "j4uRPgNTfzVpgGLZsixn6KtvMPj2";
+    }
+
     function isAdmin() {
-      return isSignedIn() && (
+      return isBaseAuth() && (
         request.auth.token.email.lower() in ['quiebrakanto@gmail.com', 'ebolanca@hotmail.com']
         || (
           exists(/databases/$(database)/documents/personal/$(request.auth.token.email.lower()))
@@ -17,34 +22,51 @@ service cloud.firestore {
       );
     }
 
+    function isSignedIn() {
+      return isBaseAuth() && !isGestionRail() && (
+        isAdmin()
+        || exists(/databases/$(database)/documents/personal/$(request.auth.token.email.lower()))
+      );
+    }
+
     match /proveedores/{prov} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() || isGestionRail();
       allow write: if isAdmin();
 
       match /productos/{prodId} {
-        allow read: if isSignedIn();
+        allow read: if isSignedIn() || isGestionRail();
         allow write: if isAdmin();
       }
     }
 
     match /personal/{email} {
-      allow read: if isSignedIn() && request.auth.uid != "j4uRPgNTfzVpgGLZsixn6KtvMPj2";
+      allow read: if isSignedIn();
       allow write: if isAdmin();
     }
 
     match /borradores/{prov} {
-      allow read, write: if isSignedIn() && request.auth.uid != "j4uRPgNTfzVpgGLZsixn6KtvMPj2";
+      allow read, write: if isSignedIn();
     }
 
     match /pedidos/{pedidoId} {
       allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && request.auth.uid != "j4uRPgNTfzVpgGLZsixn6KtvMPj2";
-      allow delete: if isAdmin();
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.email is string
+          && request.resource.data.email.lower() == request.auth.token.email.lower()
+        )
+      );
+      allow update, delete: if isAdmin();
     }
 
     match /sugerencias/{proveedor} {
       allow read: if isSignedIn();
-      allow write: if request.auth != null && request.auth.uid == "j4uRPgNTfzVpgGLZsixn6KtvMPj2";
+      allow create, update: if isGestionRail() && (
+        request.resource.data.lineas is list
+        || request.resource.data.orientativo is bool
+      );
+      allow delete: if isGestionRail() || isAdmin();
     }
 
     match /agora_consumo/{docId} {
@@ -58,7 +80,7 @@ service cloud.firestore {
     }
 
     match /agora_config/{docId} {
-      allow read: if isSignedIn() && request.auth.uid != "j4uRPgNTfzVpgGLZsixn6KtvMPj2";
+      allow read: if isSignedIn();
       allow write: if isAdmin();
     }
 
@@ -68,7 +90,7 @@ service cloud.firestore {
     }
 
     match /system/{docId} {
-      allow read: if isSignedIn() && request.auth.uid != "j4uRPgNTfzVpgGLZsixn6KtvMPj2";
+      allow read: if isSignedIn();
       allow write: if isAdmin();
     }
   }
