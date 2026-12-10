@@ -3,14 +3,14 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=12.2.3';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=12.2.3';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=12.2.3';
-import { db, auth } from './modules/firebase-init.js?v=12.2.3';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=12.2.3';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=12.2.3';
-import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=12.2.3';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=12.2.3';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=12.2.4';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=12.2.4';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=12.2.4';
+import { db, auth } from './modules/firebase-init.js?v=12.2.4';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=12.2.4';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=12.2.4';
+import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=12.2.4';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=12.2.4';
 
 
 
@@ -1871,9 +1871,10 @@ function v8_generarTextoResumen(pedidoData = null) {
                 // Recuperamos unidad y nota
                 const pObj = allProducts.find(x => x.id === pid);
                 const unidad = pObj ? (pObj.unidad || "") : "";
+                const nombreFmt = /\b1\s*l\b/i.test(unidad) ? nombre.replace(/\s+litro$/i, "") : nombre;
                 const nota = notes && notes[pid] ? ` (👀 ${notes[pid]})` : "";
 
-                lineas.push({ nombre, qty, unidad, nota });
+                lineas.push({ nombre: nombreFmt, qty, unidad, nota });
             }
         }
     }
@@ -2557,10 +2558,11 @@ function v9_generarTextoCompartirLector(soloPendientes = false) {
                 }
             }
 
+            const nombreFmt = /\b1\s*l\b/i.test(unidadReal) ? nombreReal.replace(/\s+litro$/i, "") : nombreReal;
             const nota = notas[k] ? ` (Nota: ${notas[k]})` : "";
             lineas.push({
                 id: k,
-                nombre: nombreReal,
+                nombre: nombreFmt,
                 cantidad: qty,
                 unidad: unidadReal,
                 categoria: catReal,

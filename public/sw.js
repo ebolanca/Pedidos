@@ -1,6 +1,6 @@
 /* public/sw.js */
 // CAMBIA ESTE NOMBRE PARA FORZAR LA ACTUALIZACIÓN EN LOS MÓVILES
-const CACHE_NAME = 'rail-app-cache-v12.2.3';
+const CACHE_NAME = 'rail-app-cache-v12.2.4';
 
 const ASSETS_TO_CACHE = [
   './',
