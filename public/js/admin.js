@@ -123,7 +123,7 @@ async function inicializarGestor() {
         }
 
         // --- ACTUALIZAR LA VERSIÓN DEL SISTEMA EN FIRESTORE ---
-        const CLIENT_VERSION = "13.1.1";
+        const CLIENT_VERSION = "13.2.0";
         try {
             await db.collection("system").doc("config").set({
                 version: CLIENT_VERSION,
@@ -675,21 +675,27 @@ function abrirModalProducto(prodId) {
             document.getElementById("prod-name").value = prod.nombre || '';
             document.getElementById("prod-price").value = prod.precio || '';
             document.getElementById("prod-unit").value = prod.unidad || '';
+            document.getElementById("prod-formato-envase").value = prod.formatoEnvase || '';
             document.getElementById("prod-category").value = prod.categoria || '';
             document.getElementById("prod-supplier").value = prod.supplierId;
             document.getElementById("prod-responsible").value = prod.responsable || 'Todos';
             const ac = prod.agoraConfig || {};
             document.getElementById("prod-agora-ing").value = ac.ingredienteId || '';
-            document.getElementById("prod-agora-factor").value = ac.factorEnvase || '';
+            const factorInput = document.getElementById("prod-agora-factor");
+            factorInput.value = ac.factorEnvase || '';
+            factorInput.dataset.autofilled = '';
             document.getElementById("prod-agora-cadencia").value = ac.cadenciaMinDias || '';
         }
     } else {
         title.innerText = "Nuevo Producto";
         document.getElementById("prod-id").value = "";
         document.getElementById("prod-original-supplier").value = "";
+        document.getElementById("prod-formato-envase").value = "";
         document.getElementById("prod-responsible").value = "Todos";
         document.getElementById("prod-agora-ing").value = "";
-        document.getElementById("prod-agora-factor").value = "";
+        const factorInput = document.getElementById("prod-agora-factor");
+        factorInput.value = "";
+        factorInput.dataset.autofilled = '';
         document.getElementById("prod-agora-cadencia").value = "";
     }
 
@@ -701,6 +707,50 @@ function cerrarModalProducto() {
     modal.classList.remove("active");
 }
 
+function autoSugerirFactorDesdeFormato(rawVal) {
+    const factorInput = document.getElementById("prod-agora-factor");
+    if (!factorInput) return;
+    if (factorInput.value.trim() && factorInput.dataset.autofilled !== 'true') return;
+
+    const str = String(rawVal || '').trim();
+    if (!str) {
+        if (factorInput.dataset.autofilled === 'true') {
+            factorInput.value = '';
+            factorInput.dataset.autofilled = '';
+        }
+        return;
+    }
+
+    const parseN = (s) => parseFloat(String(s).replace(',', '.'));
+    let factor = null;
+
+    const multi = str.match(/(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gr|gramos?|l|litros?|cl|ml)\b/i);
+    if (multi) {
+        const n = parseInt(multi[1], 10);
+        const mag = parseN(multi[2]);
+        const u = multi[3].toLowerCase();
+        const mult = (u.startsWith('k') || u.startsWith('l')) ? 1000 : (u === 'cl' ? 10 : 1);
+        if (n > 0 && mag > 0) factor = Math.round(n * mag * mult);
+    } else {
+        const m = str.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gr|gramos?|l|litros?|cl|ml|uds?|unidades?)\b/i);
+        if (m) {
+            const mag = parseN(m[1]);
+            const u = m[2].toLowerCase();
+            if (mag > 0) {
+                if (u.startsWith('k') || u.startsWith('l')) factor = Math.round(mag * 1000);
+                else if (u === 'cl') factor = Math.round(mag * 10);
+                else factor = Math.round(mag);
+            }
+        }
+    }
+
+    if (factor && factor > 0) {
+        factorInput.value = factor;
+        factorInput.dataset.autofilled = 'true';
+    }
+}
+window.autoSugerirFactorDesdeFormato = autoSugerirFactorDesdeFormato;
+
 async function guardarProducto(event) {
     event.preventDefault();
     
@@ -709,6 +759,7 @@ async function guardarProducto(event) {
     const nombre = document.getElementById("prod-name").value.trim();
     const precioVal = document.getElementById("prod-price").value;
     const unidad = document.getElementById("prod-unit").value.trim();
+    const formatoEnvase = (document.getElementById("prod-formato-envase")?.value || "").trim();
     const categoria = document.getElementById("prod-category").value.trim();
     const proveedor = document.getElementById("prod-supplier").value;
     const responsable = document.getElementById("prod-responsible").value;
@@ -729,6 +780,7 @@ async function guardarProducto(event) {
         const dataToSave = {
             nombre: nombre,
             unidad: unidad,
+            formatoEnvase: formatoEnvase || null,
             categoria: categoria,
             responsable: responsable,
             proveedor: proveedor,

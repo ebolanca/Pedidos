@@ -75,3 +75,6 @@ node_modules/
 **/*serviceAccount*.json
 *elrail-ssh*.json
 **/*elrail-ssh*.json
+
+# Local Firestore backups
+scripts/backups/

@@ -12,7 +12,7 @@
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
     
     <!-- Custom Admin Styles -->
-    <link rel="stylesheet" href="css/admin.css?v=13.1.1">
+    <link rel="stylesheet" href="css/admin.css?v=13.2.0">
 </head>
 <body>
 
@@ -191,6 +191,11 @@
                         <label class="form-label" for="prod-unit">Unidad *</label>
                         <input type="text" id="prod-unit" class="form-input" required placeholder="Ej: kg, ud, Caja">
                     </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="prod-formato-envase">Formato / contenido del bulto</label>
+                    <input type="text" id="prod-formato-envase" class="form-input" placeholder="Ej: 25 kg, 24 uds, 5 L" oninput="autoSugerirFactorDesdeFormato(this.value)">
                 </div>
 
                 <div class="form-group">
@@ -502,7 +507,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
     
     <!-- Configuración del Proyecto e Inicialización -->
-    <script type="module" src="js/admin.js?v=13.1.1"></script>
+    <script type="module" src="js/admin.js?v=13.2.0"></script>
 
 </body>
 </html>

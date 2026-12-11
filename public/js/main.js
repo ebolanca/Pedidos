@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.1.1';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.1.1';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.1.1';
-import { db, auth } from './modules/firebase-init.js?v=13.1.1';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.1.1';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.1.1';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.1.1';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.2.0';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.2.0';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.2.0';
+import { db, auth } from './modules/firebase-init.js?v=13.2.0';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.2.0';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.2.0';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.2.0';
 
 
 
@@ -1419,6 +1419,19 @@ function v8_renderTabla() {
                 ? `<button type="button" class="dl-drawer-chip sug-apply" onclick="v8_setQty('${p.id}', ${sugVal})">Usar sugerencia (${sugVal})</button>`
                 : '';
 
+            const unitBase = (p.unidad || '').trim();
+            const fmtEnv = (p.formatoEnvase || '').trim();
+            let unitDisplay = unitBase;
+            if (fmtEnv) {
+                const normU = unitBase.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                const normF = fmtEnv.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                const coreNum = normF.match(/^\d+(?:[.,]\d+)?/);
+                const alreadyInUnit = normU.includes(normF) || (coreNum && new RegExp(`\\b${coreNum[0]}\\b`).test(normU));
+                if (!alreadyInUnit) {
+                    unitDisplay = unitBase ? `${unitBase} · ${fmtEnv}` : fmtEnv;
+                }
+            }
+
             row.innerHTML = `
                 <div class="dl-card-main" onclick="v8_toggleExpand('${p.id}')">
                     <div class="dl-card-info">
@@ -1428,7 +1441,7 @@ function v8_renderTabla() {
                             ${noteVal ? '<span class="dl-dot note" title="Con nota"></span>' : ''}
                         </div>
                         <div class="dl-subline">
-                            <span class="v8-prod-unit">${escapeHtml(p.unidad || '')}</span>
+                            <span class="v8-prod-unit">${escapeHtml(unitDisplay)}</span>
                             ${refPillHtml ? `<span class="dl-sep">·</span>${refPillHtml}` : ''}
                         </div>
                         <div id="warn_${p.id}"></div>

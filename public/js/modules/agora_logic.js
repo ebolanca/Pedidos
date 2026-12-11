@@ -154,7 +154,7 @@ export function resolverFactorEnvase(prod, match) {
         return parseNumberSafe(prod.agoraConfig.factorEnvase);
     }
 
-    const texto = `${prod.nombre || ''} ${prod.unidad || ''}`;
+    const texto = `${prod.formatoEnvase || ''} ${prod.nombre || ''} ${prod.unidad || ''}`;
     const esContenedor = isContainerUnit(prod.unidad || '');
 
     // Nivel 2: Parser explícito de bulto en prod.nombre + prod.unidad
