@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.2.0';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.2.0';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.2.0';
-import { db, auth } from './modules/firebase-init.js?v=13.2.0';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.2.0';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.2.0';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.2.0';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.2.1';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.2.1';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.2.1';
+import { db, auth } from './modules/firebase-init.js?v=13.2.1';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.2.1';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.2.1';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.2.1';
 
 
 
@@ -2233,8 +2233,78 @@ function v8_copiarTextoHistorial() {
 }
 
 // --- MODO LECTOR (VISUAL) ---
+let v9_providerSources = {};
 
-/* main.js - Función initV9_VisualMode corregida */
+function v9_getChecksKey(sourceId) {
+    return `lector_checks_${sourceId || currentLectorProv || 'default'}`;
+}
+
+function v9_loadCheckedIds(sourceId) {
+    v9_checkedIds.clear();
+    if (!sourceId) return;
+    try {
+        const raw = localStorage.getItem(v9_getChecksKey(sourceId));
+        if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr)) arr.forEach(id => v9_checkedIds.add(id));
+        }
+    } catch (e) { }
+}
+
+function v9_saveCheckedIds(sourceId) {
+    if (!sourceId) return;
+    try {
+        localStorage.setItem(v9_getChecksKey(sourceId), JSON.stringify([...v9_checkedIds]));
+    } catch (e) { }
+}
+
+function v9_getDismissedOrders() {
+    try {
+        const raw = localStorage.getItem('lector_dismissed_orders');
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr : []);
+    } catch (e) {
+        return new Set();
+    }
+}
+
+function v9_dismissOrder(orderId) {
+    if (!orderId) return;
+    try {
+        const set = v9_getDismissedOrders();
+        set.add(orderId);
+        const arr = [...set].slice(-50);
+        localStorage.setItem('lector_dismissed_orders', JSON.stringify(arr));
+    } catch (e) { }
+}
+
+function v9_formatFechaCorta(fechaField, fechaCortaStr) {
+    try {
+        let dt = null;
+        if (fechaField && typeof fechaField.toDate === 'function') dt = fechaField.toDate();
+        else if (fechaField) dt = new Date(fechaField);
+        else if (fechaCortaStr) dt = new Date(fechaCortaStr + 'T12:00:00');
+        if (dt && !isNaN(dt.getTime())) {
+            return dt.toLocaleDateString("es-ES", { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        }
+    } catch (e) { }
+    return fechaCortaStr || '';
+}
+
+function v9_getFechaMs(d) {
+    if (!d) return 0;
+    if (d.fecha && typeof d.fecha.toMillis === 'function') return d.fecha.toMillis();
+    if (d.fecha && typeof d.fecha.toDate === 'function') return d.fecha.toDate().getTime();
+    if (d.fecha) {
+        const t = new Date(d.fecha).getTime();
+        if (!isNaN(t)) return t;
+    }
+    if (d.fecha_corta) {
+        const t = new Date(d.fecha_corta + 'T12:00:00').getTime();
+        if (!isNaN(t)) return t;
+    }
+    return 0;
+}
 
 function initV9_VisualMode() {
     document.getElementById('app-mode-visual').classList.remove('hidden');
@@ -2242,7 +2312,7 @@ function initV9_VisualMode() {
     // Alertas de festivos a 7 días vista en lector
     renderHolidayAlerts('holiday-alerts-lector');
 
-    // Solo cargamos los borradores pendientes, NO el historial
+    // Carga borradores activos y últimos pedidos enviados (48h)
     v9_cargarProveedoresResumen();
 }
 
@@ -2267,15 +2337,47 @@ function v9_toggleSortMode() {
     v9_renderListaLector();
 }
 
+async function v9_userCanSeeItems(provId, activePids) {
+    if (userRole === 'admin') return true;
+    if (activePids.some(k => k.startsWith("manual_"))) return true;
+    try {
+        const normalize = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        const allowedNames = (userAllowedNames && userAllowedNames.length > 0) ? userAllowedNames : [userName];
+        const snapProds = await db.collection("proveedores").doc(provId).collection("productos").get();
+        let hasOwn = false;
+        snapProds.forEach(pDoc => {
+            if (activePids.includes(pDoc.id)) {
+                const pData = pDoc.data();
+                const pResp = pData.responsable ? pData.responsable.trim() : "Todos";
+                if (pResp === "Todos" || allowedNames.some(name => normalize(pResp).includes(normalize(name)))) {
+                    hasOwn = true;
+                }
+            }
+        });
+        return hasOwn;
+    } catch (err) {
+        console.error(`Error al filtrar productos de ${provId}:`, err);
+        return false;
+    }
+}
+
 async function v9_cargarProveedoresResumen() {
     const cont = document.getElementById("v9-prov-list");
     cont.innerHTML = "<div style='text-align:center;padding:20px'>Buscando pedidos...</div>";
 
     const DEFAULT_LECTOR_PROVS = ["Chinos", "Inde", "Vecino", "Mercadona", "Mercamadrid", "Supeco", "Makro"];
+    const VENTANA_48H_MS = 48 * 60 * 60 * 1000;
+    const ahoraMs = Date.now();
+    const dismissedOrders = v9_getDismissedOrders();
+    v9_providerSources = {};
 
     try {
-        // Cargar proveedores habilitados en el lector desde Firestore
-        const snapProvsConfig = await db.collection("proveedores").get();
+        const [snapProvsConfig, snapBorradores, snapPedidos] = await Promise.all([
+            db.collection("proveedores").get(),
+            db.collection("borradores").get(),
+            db.collection("pedidos").orderBy("fecha", "desc").limit(40).get()
+        ]);
+
         const lectorProvsSet = new Set();
         snapProvsConfig.forEach(pDoc => {
             const pData = pDoc.data();
@@ -2284,73 +2386,87 @@ async function v9_cargarProveedoresResumen() {
             }
         });
 
-        const snap = await db.collection("borradores").get();
-        const provs = [];
+        // 1. Borradores activos (con artículos > 0)
+        for (const doc of snapBorradores.docs) {
+            if (!lectorProvsSet.has(doc.id)) continue;
+            const data = doc.data() || {};
+            const items = data.items || {};
+            const activePids = Object.keys(items).filter(k => parseFloat(items[k]) > 0);
+            if (activePids.length === 0) continue;
 
-        const normalize = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-        const userNormalized = normalize(userName);
+            if (await v9_userCanSeeItems(doc.id, activePids)) {
+                v9_providerSources[doc.id] = {
+                    sourceType: 'borrador',
+                    sourceId: `borrador_${doc.id}`,
+                    sourceLabel: 'Borrador sin enviar',
+                    count: activePids.length,
+                    data
+                };
+            }
+        }
 
-        for (const doc of snap.docs) {
-            if (lectorProvsSet.has(doc.id)) {
-                if (userRole === 'admin') {
-                    provs.push(doc.id);
-                } else {
-                    const data = doc.data();
-                    const items = data.items || {};
-                    const activePids = Object.keys(items).filter(k => items[k] > 0);
+        // 2. Último pedido enviado en las últimas 48h (sin índice compuesto)
+        for (const pDoc of snapPedidos.docs) {
+            const d = pDoc.data() || {};
+            if (d.estado === 'borrado') continue;
+            const prov = d.proveedor;
+            if (!prov || !lectorProvsSet.has(prov)) continue;
+            if (v9_providerSources[prov]) continue; // Ya tiene borrador activo o un pedido más reciente
+            if (dismissedOrders.has(pDoc.id)) continue;
 
-                    if (activePids.length > 0) {
-                        if (activePids.some(k => k.startsWith("manual_"))) {
-                            provs.push(doc.id);
-                        } else {
-                            try {
-                                const snapProds = await db.collection("proveedores").doc(doc.id).collection("productos").get();
-                                let hasOwnProduct = false;
-                                snapProds.forEach(pDoc => {
-                                    if (activePids.includes(pDoc.id)) {
-                                        const pData = pDoc.data();
-                                        const pResp = pData.responsable ? pData.responsable.trim() : "Todos";
-                                        const allowedNames = (userAllowedNames && userAllowedNames.length > 0) ? userAllowedNames : [userName];
-                                        if (pResp === "Todos" || allowedNames.some(name => normalize(pResp).includes(normalize(name)))) {
-                                            hasOwnProduct = true;
-                                        }
-                                    }
-                                });
-                                if (hasOwnProduct) {
-                                    provs.push(doc.id);
-                                }
-                            } catch (err) {
-                                console.error(`Error al filtrar borrador del proveedor ${doc.id}:`, err);
-                            }
-                        }
-                    }
-                }
+            const fechaMs = v9_getFechaMs(d);
+            if (!fechaMs || (ahoraMs - fechaMs) > VENTANA_48H_MS) continue;
+
+            const items = d.items || {};
+            const activePids = Object.keys(items).filter(k => parseFloat(items[k]) > 0);
+            if (activePids.length === 0) continue;
+
+            if (await v9_userCanSeeItems(prov, activePids)) {
+                const fechaFmt = v9_formatFechaCorta(d.fecha, d.fecha_corta);
+                v9_providerSources[prov] = {
+                    sourceType: 'pedido',
+                    sourceId: pDoc.id,
+                    sourceLabel: `Pedido enviado${fechaFmt ? ' · ' + fechaFmt : ''}`,
+                    count: activePids.length,
+                    data: d
+                };
             }
         }
 
         cont.innerHTML = "";
-        const sorted = provs.sort();
+        const sorted = Object.keys(v9_providerSources).sort();
 
         if (sorted.length === 0) {
-            cont.innerHTML = "<div style='text-align:center;padding:20px;color:#999'>No hay listas activas.<br><small>Si acabas de borrar una, crea un pedido nuevo desde el Admin.</small></div>";
+            cont.innerHTML = "<div style='text-align:center;padding:24px;color:var(--text-muted)'>No hay listas activas ni pedidos enviados en las últimas 48 h.</div>";
             return;
         }
 
         sorted.forEach(p => {
+            const src = v9_providerSources[p];
             const div = document.createElement("div");
             div.className = "v9-card";
 
-            // Botón de borrar con stopPropagation
-            let btnDel = `<div onclick="event.stopPropagation(); v9_borrarBorradorDirecto('${p}')" style="background:#ffebee; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#d32f2f; cursor:pointer"><span class="material-icons-round" style="font-size:20px">delete</span></div>`;
+            const delTitle = src.sourceType === 'pedido'
+                ? 'Ocultar lista del Lector (conserva historial)'
+                : 'Borrar borrador actual';
+            const badgeColor = src.sourceType === 'pedido' ? 'var(--success-text)' : 'var(--accent-text)';
+            const badgeBg = src.sourceType === 'pedido' ? 'var(--success-soft)' : 'var(--accent-soft)';
 
-            // Click principal
+            const btnDel = `<div onclick="event.stopPropagation(); v9_borrarBorradorDirecto('${p}')" title="${delTitle}" style="background:#FEF2F2; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#DC2626; cursor:pointer"><span class="material-icons-round" style="font-size:20px">delete</span></div>`;
+
             div.setAttribute("onclick", `v9_abrirProveedorResumen('${p}')`);
 
             div.innerHTML = `
-               <div style="font-weight:600; font-size:16px">${p}</div>
-               <div style="display:flex; align-items:center; gap:10px">
+               <div style="display:flex; flex-direction:column; gap:4px; min-width:0;">
+                   <div style="font-weight:700; font-size:16px; color:var(--text-primary);">${escapeHtml(p)}</div>
+                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                       <span style="font-size:11px; font-weight:600; color:${badgeColor}; background:${badgeBg}; padding:2px 8px; border-radius:99px;">${escapeHtml(src.sourceLabel)}</span>
+                       <span style="font-size:12px; color:var(--text-muted);">${src.count} arts.</span>
+                   </div>
+               </div>
+               <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
                    ${btnDel}
-                   <span class="material-icons-round" style="color:#ccc">chevron_right</span>
+                   <span class="material-icons-round" style="color:var(--text-muted)">chevron_right</span>
                </div>
             `;
             cont.appendChild(div);
@@ -2363,10 +2479,22 @@ async function v9_cargarProveedoresResumen() {
 
 function v9_borrarBorradorDirecto(provName) {
     haptic();
+    const src = v9_providerSources[provName];
+
+    if (src && src.sourceType === 'pedido') {
+        if (!confirm(`¿Ocultar el pedido enviado de ${provName} en el Lector y limpiar los tachados?\n\nEl historial en Firestore no se modificará.`)) return;
+        try { localStorage.removeItem(v9_getChecksKey(src.sourceId)); } catch (e) { }
+        v9_dismissOrder(src.sourceId);
+        showToast("✅ Lista ocultada en Lector (historial intacto)", "info");
+        v9_cargarProveedoresResumen();
+        return;
+    }
+
     if (!confirm(`⚠️ ¿Borrar la lista de ${provName}?\n(Desaparecerá para todos)`)) return;
 
     db.collection("borradores").doc(provName).delete()
         .then(() => {
+            try { localStorage.removeItem(v9_getChecksKey(`borrador_${provName}`)); } catch (e) { }
             v9_cargarProveedoresResumen();
         })
         .catch(e => {
@@ -2374,13 +2502,6 @@ function v9_borrarBorradorDirecto(provName) {
             v9_cargarProveedoresResumen();
         });
 }
-
-/*
-function v9_cargarHistorialDashboard() {
-   // ... (Function disabled - Duplicate of v8_cargarDashboardHistorial)
-   console.warn("Legacy function v9_cargarHistorialDashboard called - Ignoring");
-}
-*/
 
 async function v9_abrirProveedorResumen(provName) {
     currentLectorProv = provName;
@@ -2397,17 +2518,73 @@ async function v9_abrirProveedorResumen(provName) {
     }
 
     try {
-        const doc = await db.collection("borradores").doc(provName).get();
-        if (!doc.exists) { document.getElementById("v9-prod-list").innerHTML = "Borrador vacío."; return; }
+        let sourceType = null;
+        let sourceId = null;
+        let sourceLabel = '';
+        let sourceData = null;
 
-        v9_currentData = doc.data();
-        v9_currentData.catalogoNombres = {};
-        v9_currentData.catalogoCategorias = {};
-        v9_currentData.catalogoUnidades = {};
-        v9_currentData.catalogoPrecios = {};
-        v9_currentData.catalogoPesos = {};
-        v9_currentData.catalogoIvas = {};
-        v9_currentData.catalogoResponsables = {};
+        // 1. Comprobar borrador activo
+        const bDoc = await db.collection("borradores").doc(provName).get();
+        if (bDoc.exists) {
+            const bd = bDoc.data() || {};
+            const bItems = bd.items || {};
+            const hasActive = Object.keys(bItems).some(k => parseFloat(bItems[k]) > 0);
+            if (hasActive) {
+                sourceType = 'borrador';
+                sourceId = `borrador_${provName}`;
+                sourceLabel = 'Borrador sin enviar';
+                sourceData = bd;
+            }
+        }
+
+        // 2. Si el borrador está vacío, cargar último pedido enviado del proveedor
+        if (!sourceData) {
+            const cached = v9_providerSources[provName];
+            if (cached && cached.sourceType === 'pedido' && cached.data) {
+                sourceType = 'pedido';
+                sourceId = cached.sourceId;
+                sourceLabel = cached.sourceLabel;
+                sourceData = cached.data;
+            } else {
+                const pedSnap = await db.collection("pedidos").orderBy("fecha", "desc").limit(40).get();
+                for (const pDoc of pedSnap.docs) {
+                    const pd = pDoc.data() || {};
+                    if (pd.proveedor === provName && pd.estado !== 'borrado') {
+                        const pItems = pd.items || {};
+                        if (Object.keys(pItems).some(k => parseFloat(pItems[k]) > 0)) {
+                            sourceType = 'pedido';
+                            sourceId = pDoc.id;
+                            const fechaFmt = v9_formatFechaCorta(pd.fecha, pd.fecha_corta);
+                            sourceLabel = `Pedido enviado${fechaFmt ? ' · ' + fechaFmt : ''}`;
+                            sourceData = pd;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!sourceData) {
+            document.getElementById("v9-prod-list").innerHTML = "<div style='padding:24px;text-align:center;color:var(--text-muted)'>No hay borrador activo ni pedido enviado reciente para este proveedor.</div>";
+            return;
+        }
+
+        v9_currentData = {
+            ...sourceData,
+            _sourceType: sourceType,
+            _sourceId: sourceId,
+            _sourceLabel: sourceLabel,
+            catalogoNombres: {},
+            catalogoCategorias: {},
+            catalogoUnidades: {},
+            catalogoPrecios: {},
+            catalogoPesos: {},
+            catalogoIvas: {},
+            catalogoResponsables: {}
+        };
+
+        // Restaurar tachados persistidos en localStorage para este pedido/borrador
+        v9_loadCheckedIds(sourceId);
 
         try {
             const snapCat = await db.collection("proveedores").doc(provName).collection("productos").get();
@@ -2443,9 +2620,7 @@ function v9_renderListaLector() {
             const pBase = typeof precios[k] === 'number' ? precios[k] : parseFloat(precios[k].toString().replace(',', '.'));
             const ivaVal = parseFloat(ivas[k]) || 0;
 
-            // CALCULO v94: Base + IVA
             const pConIva = pBase * (1 + ivaVal / 100);
-
             const pPeso = (pesos[k] && parseFloat(pesos[k]) > 0) ? parseFloat(pesos[k]) : parseFloat(items[k]);
 
             if (!isNaN(pBase)) totalLector += pConIva * pPeso;
@@ -2453,11 +2628,9 @@ function v9_renderListaLector() {
     }
 
     const tituloDiv = document.getElementById("v9-prov-title");
-    if (!tituloDiv.innerHTML.includes("Est:")) {
-        tituloDiv.innerHTML = `${currentLectorProv} <div style="font-size:13px; color:#28a745; margin-top:-2px; font-weight:600">Est: ${totalLector.toFixed(2)}€</div>`;
-    } else {
-        tituloDiv.innerHTML = `${currentLectorProv} <div style="font-size:13px; color:#28a745; margin-top:-2px; font-weight:600">Est: ${totalLector.toFixed(2)}€</div>`;
-    }
+    const srcLabel = v9_currentData._sourceLabel || 'Borrador sin enviar';
+    const estTxt = totalLector > 0 ? ` · Est: ${totalLector.toFixed(2)} €` : '';
+    tituloDiv.innerHTML = `${escapeHtml(currentLectorProv)} <div style="font-size:12px; color:var(--text-secondary); margin-top:1px; font-weight:500;">${escapeHtml(srcLabel)}<span style="color:var(--success); font-weight:700;">${estTxt}</span></div>`;
 
     let lista = [];
 
@@ -2599,15 +2772,37 @@ function v9_toggleCheck(id) {
     haptic();
     if (v9_checkedIds.has(id)) v9_checkedIds.delete(id);
     else v9_checkedIds.add(id);
+    if (v9_currentData && v9_currentData._sourceId) {
+        v9_saveCheckedIds(v9_currentData._sourceId);
+    }
     v9_renderListaLector();
 }
 
 async function v9_borrarPedidoActual() {
     haptic();
     if (!currentLectorProv) return;
+
+    // Si es un pedido ya enviado, SOLO limpia checks locales y oculta la lista en Lector (NUNCA borra el historial)
+    if (v9_currentData && v9_currentData._sourceType === 'pedido') {
+        if (!confirm(`¿Limpiar tachados y cerrar la lista de ${currentLectorProv} en el Lector?\n\nEl pedido enviado se conservará intacto en el historial.`)) return;
+        try {
+            if (v9_currentData._sourceId) {
+                localStorage.removeItem(v9_getChecksKey(v9_currentData._sourceId));
+                v9_dismissOrder(v9_currentData._sourceId);
+            }
+            v9_checkedIds.clear();
+            showToast("✅ Lista cerrada en Lector (historial intacto)", "info");
+            v9_volverInicio();
+            v9_cargarProveedoresResumen();
+        } catch (e) { alert("Error: " + e.message); }
+        return;
+    }
+
     if (!confirm(`⚠️ ¿CONFIRMAS QUE HA LLEGADO LA MERCANCÍA?\n\nEsto borrará la lista de ${currentLectorProv} para todos.`)) return;
     try {
         await db.collection("borradores").doc(currentLectorProv).delete();
+        try { localStorage.removeItem(v9_getChecksKey(`borrador_${currentLectorProv}`)); } catch (e) { }
+        v9_checkedIds.clear();
         v9_volverInicio();
         v9_cargarProveedoresResumen();
         v8_cargarDashboardHistorial();
