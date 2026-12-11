@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.0';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.0';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.0';
-import { db, auth } from './modules/firebase-init.js?v=13.4.0';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.0';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.0';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.0';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.1';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.1';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.1';
+import { db, auth } from './modules/firebase-init.js?v=13.4.1';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.1';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.1';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.1';
 
 
 
@@ -1071,7 +1071,7 @@ async function v8_actualizarPrecioProducto(idProd, rawValue) {
 }
 
 function v8_actualizarPesoProducto(idProd, nuevoPeso) {
-    if (!currentProv) return;
+    if (!currentProv || userRole !== 'admin') return;
     db.collection("proveedores").doc(currentProv).collection("productos").doc(idProd)
         .update({ peso: nuevoPeso })
         .then(() => {
@@ -2022,7 +2022,10 @@ function guardarPedidoFinal() {
     }
     const ahora = new Date();
     const d = ahora.toISOString().split('T')[0];
-    const id = `${d}_${currentProv.replace(/[^a-zA-Z0-9]/g, '')}_${userName.replace(/[^a-zA-Z0-9]/g, '')}`;
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const hhmmss = `${pad2(ahora.getHours())}${pad2(ahora.getMinutes())}${pad2(ahora.getSeconds())}`;
+    const rnd = Math.random().toString(36).slice(2, 6);
+    const id = `${d}_${hhmmss}_${currentProv.replace(/[^a-zA-Z0-9]/g, '')}_${userName.replace(/[^a-zA-Z0-9]/g, '')}_${rnd}`;
 
     // Metadatos de fecha y estacionalidad para análisis inteligente futuro
     const diasSemana = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -2090,7 +2093,7 @@ function guardarPedidoFinal() {
         estado: "enviado",
         items: cart,
         notas: cartNotes
-    }, { merge: true }).then(() => {
+    }).then(() => {
         // Registrar conteos ciegos realizados en la colección conteos_stock
         const blindEntries = Object.entries(blindSnapshot).filter(([, v]) => v !== undefined && v !== "" && !isNaN(parseFloat(v)));
         if (blindEntries.length > 0) {
@@ -2165,7 +2168,7 @@ function guardarPedidoFinal() {
         haptic('error');
         showToast("❌ Error al guardar: " + e.message, "error", 4000);
         if (btn) {
-            btn.innerHTML = origHtml || '<span>Enviar pedido</span><span class="material-icons-round" style="font-size:18px;">send</span>';
+            btn.innerHTML = origHtml || '<span>Confirmar lista</span><span class="material-icons-round" style="font-size:18px;">check_circle</span>';
             btn.disabled = false;
         }
         return false;
