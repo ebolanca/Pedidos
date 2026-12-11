@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.3.1';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.3.1';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.3.1';
-import { db, auth } from './modules/firebase-init.js?v=13.3.1';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.3.1';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.3.1';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.3.1';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.3.2';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.3.2';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.3.2';
+import { db, auth } from './modules/firebase-init.js?v=13.3.2';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.3.2';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.3.2';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.3.2';
 
 
 
@@ -572,6 +572,83 @@ function v8_aplicarAvisoFila(pid, qty, rowOpt = null) {
     }
 }
 
+function v8_formatearUnidadDisplay(unidad, formatoEnvase) {
+    const unitBase = (unidad || '').toString().trim();
+    const fmtEnv = (formatoEnvase || '').toString().trim();
+    if (!fmtEnv) return unitBase;
+    const normU = unitBase.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const normF = fmtEnv.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const coreNum = normF.match(/^\d+(?:[.,]\d+)?/);
+    const alreadyInUnit = normU.includes(normF) || (coreNum && new RegExp(`\\b${coreNum[0]}\\b`).test(normU));
+    if (alreadyInUnit) return unitBase;
+    return unitBase ? `${unitBase} · ${fmtEnv}` : fmtEnv;
+}
+
+function v8_getPrecioBulto(prod) {
+    if (!prod || prod.precio === undefined || prod.precio === null || prod.precio === "") return 0;
+    const precioBase = typeof prod.precio === 'number'
+        ? prod.precio
+        : (parseFloat(prod.precio.toString().replace(',', '.')) || 0);
+    if (!Number.isFinite(precioBase) || precioBase <= 0) return 0;
+    if (prod.precioPorUnidadBase !== true) return precioBase;
+
+    const fmt = (prod.formatoEnvase || '').toString().trim();
+    const fi = prod.facturaInfo || null;
+    const esc = prod.escandalloInfo || null;
+    const ag = prod.agoraConfig || null;
+
+    let cantidadBulto = 0;
+
+    // 1. Multipack explícito en formatoEnvase (ej. "6×1,5 L", "6x2 L", "6×1 kg") → 6 uds
+    const mMulti = fmt.match(/(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)/i);
+    if (mMulti) {
+        cantidadBulto = parseFloat(mMulti[1]) || 0;
+    }
+
+    // 2. Unidades explícitas en formatoEnvase (ej. "24 uds", "12 uds")
+    if (!cantidadBulto) {
+        const mUds = fmt.match(/(\d+(?:[.,]\d+)?)\s*(?:uds?|unidades?)\b/i);
+        if (mUds) {
+            cantidadBulto = parseFloat(mUds[1].replace(',', '.')) || 0;
+        }
+    }
+
+    // 3. facturaInfo.unidadesPorEnvase si > 1 y no hay formato de peso/vol en kg/L
+    if (!cantidadBulto && fi && parseFloat(fi.unidadesPorEnvase) > 1 && !/\b(kg|kilos?|l|litros?)\b/i.test(fmt)) {
+        cantidadBulto = parseFloat(fi.unidadesPorEnvase) || 0;
+    }
+
+    // 4. facturaInfo.cantidadPorEnvase (más preciso para kg/L variables como 13.333 kg o 9.493 kg)
+    if (!cantidadBulto && fi && parseFloat(fi.cantidadPorEnvase) > 0) {
+        cantidadBulto = parseFloat(fi.cantidadPorEnvase) || 0;
+    }
+
+    // 5. Magnitud en formatoEnvase (kg/L/g/ml/cl)
+    if (!cantidadBulto && fmt) {
+        const mMag = fmt.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilos?|gr?|gramos?|l|litros?|cl|ml)\b/i);
+        if (mMag) {
+            const val = parseFloat(mMag[1].replace(',', '.')) || 0;
+            const u = mMag[2].toLowerCase();
+            if (u.startsWith('k') || u === 'l' || u.startsWith('litro')) cantidadBulto = val;
+            else if (u.startsWith('g') || u === 'ml') cantidadBulto = val / 1000;
+            else if (u === 'cl') cantidadBulto = val / 100;
+        }
+    }
+
+    // 6. agoraConfig.factorEnvase (normalizado a kg/L si >= 100 y unidad de peso/vol)
+    if (!cantidadBulto && ag && parseFloat(ag.factorEnvase) > 0) {
+        const f = parseFloat(ag.factorEnvase);
+        cantidadBulto = f >= 100 ? (f / 1000) : f;
+    }
+
+    // 7. escandalloInfo.cantidad
+    if (!cantidadBulto && esc && esc.cantidad) {
+        cantidadBulto = parseFloat(String(esc.cantidad).replace(',', '.')) || 0;
+    }
+
+    return cantidadBulto > 0 ? (precioBase * cantidadBulto) : precioBase;
+}
+
 function v8_actualizarDockSummary() {
     let totalCoste = 0;
     let itemsOcultos = 0;
@@ -586,12 +663,12 @@ function v8_actualizarDockSummary() {
             const isVisible = (userRole === 'admin' || r === "Todos" || allowedNames.some(name => r.includes(name)));
             if (!isVisible) itemsOcultos++;
 
-            if (p.precio !== undefined && p.precio !== null && p.precio !== "") {
-                const precioBase = typeof p.precio === 'number' ? p.precio : (parseFloat(p.precio.toString().replace(',', '.')) || 0);
+            const precioBulto = v8_getPrecioBulto(p);
+            if (precioBulto > 0) {
                 const ivaPct = parseFloat(p.iva) || 0;
-                const precioConIva = precioBase * (1 + (ivaPct / 100));
-                const factorFinal = (p.peso && parseFloat(p.peso) > 0) ? parseFloat(p.peso) : parseFloat(qty);
-                if (precioBase > 0) totalCoste += precioConIva * factorFinal;
+                const precioConIva = precioBulto * (1 + (ivaPct / 100));
+                const qtyVal = parseFloat(qty) || 0;
+                if (qtyVal > 0) totalCoste += precioConIva * qtyVal;
             }
         }
     }
@@ -1450,9 +1527,11 @@ function v8_renderTabla() {
             // Panel expandible Admin (precio editable, IVA, subtotal, factura 6m, historial)
             let adminDrawerHtml = "";
             if (esAdmin && !p.esManual) {
-                const precioConIva = !isNaN(precioNum) && precioNum > 0 ? (precioNum * (1 + ivaVal / 100)) : null;
-                const mult = (pesoVal > 0) ? pesoVal : qtyNum;
-                const subtotalStr = (precioConIva && mult > 0) ? `${(precioConIva * mult).toFixed(2)} €` : '—';
+                const precioBulto = v8_getPrecioBulto(p);
+                const precioConIva = precioBulto > 0 ? (precioBulto * (1 + ivaVal / 100)) : null;
+                const subtotalStr = (precioConIva && qtyNum > 0) ? `${(precioConIva * qtyNum).toFixed(2)} €` : '—';
+                const precioLbl = p.precioPorUnidadBase === true ? 'Precio base (€/u)' : 'Precio base (€)';
+                const conIvaLbl = p.precioPorUnidadBase === true ? `Bulto IVA (${ivaVal}%)` : `Con IVA (${ivaVal}%)`;
                 const fi = p.facturaInfo || null;
                 const hist = Array.isArray(p.historialPrecios) ? [...p.historialPrecios].reverse().slice(0, 3) : [];
 
@@ -1478,11 +1557,11 @@ function v8_renderTabla() {
                     <div class="dl-admin-panel" onclick="event.stopPropagation()">
                         <div class="dl-admin-grid">
                             <div class="dl-admin-metric">
-                                <label>Precio base (€)</label>
+                                <label>${precioLbl}</label>
                                 <input type="number" step="0.01" class="dl-price-input" id="prc_${p.id}" value="${!isNaN(precioNum) ? precioNum.toFixed(2) : ''}" placeholder="0.00" onchange="v8_actualizarPrecioProducto('${p.id}', this.value)">
                             </div>
                             <div class="dl-admin-metric">
-                                <label>Con IVA (${ivaVal}%)</label>
+                                <label>${conIvaLbl}</label>
                                 <div class="dl-metric-val">${precioConIva ? precioConIva.toFixed(2) + ' €' : '—'}</div>
                             </div>
                             <div class="dl-admin-metric">
@@ -1503,18 +1582,7 @@ function v8_renderTabla() {
                 ? `<button type="button" class="dl-drawer-chip sug-apply" onclick="v8_setQty('${p.id}', ${sugVal})">Usar sugerencia (${sugVal})</button>`
                 : '';
 
-            const unitBase = (p.unidad || '').trim();
-            const fmtEnv = (p.formatoEnvase || '').trim();
-            let unitDisplay = unitBase;
-            if (fmtEnv) {
-                const normU = unitBase.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                const normF = fmtEnv.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                const coreNum = normF.match(/^\d+(?:[.,]\d+)?/);
-                const alreadyInUnit = normU.includes(normF) || (coreNum && new RegExp(`\\b${coreNum[0]}\\b`).test(normU));
-                if (!alreadyInUnit) {
-                    unitDisplay = unitBase ? `${unitBase} · ${fmtEnv}` : fmtEnv;
-                }
-            }
+            const unitDisplay = v8_formatearUnidadDisplay(p.unidad, p.formatoEnvase);
 
             row.innerHTML = `
                 <div class="dl-card-main" onclick="v8_toggleExpand('${p.id}')">
@@ -2705,7 +2773,8 @@ async function v9_abrirProveedorResumen(provName) {
             catalogoPrecios: {},
             catalogoPesos: {},
             catalogoIvas: {},
-            catalogoResponsables: {}
+            catalogoResponsables: {},
+            catalogoProductos: {}
         };
 
         // Restaurar tachados persistidos en localStorage para este pedido/borrador
@@ -2722,6 +2791,7 @@ async function v9_abrirProveedorResumen(provName) {
                 v9_currentData.catalogoPesos[d.id] = data.peso || "1";
                 v9_currentData.catalogoIvas[d.id] = data.iva || 0;
                 v9_currentData.catalogoResponsables[d.id] = data.responsable || "Todos";
+                v9_currentData.catalogoProductos[d.id] = { id: d.id, ...data };
             });
         } catch (e) { }
 
@@ -2736,19 +2806,20 @@ function v9_renderListaLector() {
     const catalogo = v9_currentData.catalogoNombres || {};
     const categorias = v9_currentData.catalogoCategorias || {};
     const precios = v9_currentData.catalogoPrecios || {};
-    const pesos = v9_currentData.catalogoPesos || {};
     const ivas = v9_currentData.catalogoIvas || {};
+    const productosMap = v9_currentData.catalogoProductos || {};
 
     let totalLector = 0;
     for (let k in items) {
-        if (items[k] > 0 && (precios[k] !== undefined && precios[k] !== null && precios[k] !== "")) {
-            const pBase = typeof precios[k] === 'number' ? precios[k] : parseFloat(precios[k].toString().replace(',', '.'));
-            const ivaVal = parseFloat(ivas[k]) || 0;
-
-            const pConIva = pBase * (1 + ivaVal / 100);
-            const pPeso = (pesos[k] && parseFloat(pesos[k]) > 0) ? parseFloat(pesos[k]) : parseFloat(items[k]);
-
-            if (!isNaN(pBase)) totalLector += pConIva * pPeso;
+        const qtyItem = parseFloat(items[k]) || 0;
+        if (qtyItem > 0) {
+            const prodObj = productosMap[k] || { precio: precios[k] };
+            const pBulto = v8_getPrecioBulto(prodObj);
+            if (pBulto > 0) {
+                const ivaVal = parseFloat(ivas[k]) || 0;
+                const pConIva = pBulto * (1 + ivaVal / 100);
+                totalLector += pConIva * qtyItem;
+            }
         }
     }
 
@@ -2841,20 +2912,23 @@ function v9_renderListaLector() {
             noteHtml = `<div class="v9-alert-note" onclick="alert('NOTA: ${item.textoNota.replace(/'/g, "")}')">⚠️ LEER NOTA</div>`;
         }
 
-        const precioVal = item.precio !== undefined && item.precio !== null ? item.precio : "";
+        const prodObj = productosMap[item.id] || { precio: item.precio, unidad: v9_currentData.catalogoUnidades?.[item.id] || "" };
         const ivaVal = parseFloat(ivas[item.id]) || 0;
+        const pBulto = v8_getPrecioBulto(prodObj);
+        const unitDisplayLector = v8_formatearUnidadDisplay(prodObj.unidad, prodObj.formatoEnvase);
 
-        let finalPriceHtml = "";
-        const precNum = typeof precioVal === 'number' ? precioVal : parseFloat(precioVal.toString().replace(',', '.'));
-
-        // Calculo SOLO VISUAL: Base * (1 + IVA)
-        if (!isNaN(precNum) && precNum > 0) {
-            const pFinal = (precNum * (1 + ivaVal / 100)).toFixed(2);
-            finalPriceHtml = `<div class="v9-prod-price-final">${pFinal}€</div>`;
+        const subParts = [];
+        if (unitDisplayLector) subParts.push(escapeHtml(unitDisplayLector));
+        if (pBulto > 0) {
+            const pFinal = (pBulto * (1 + ivaVal / 100)).toFixed(2);
+            subParts.push(`<strong style="color:var(--success-text, #15803d);">${pFinal}€</strong>`);
         }
+        const finalPriceHtml = subParts.length > 0
+            ? `<div class="v9-prod-price-final" style="color:var(--text-secondary, #475569); font-size:12px; font-weight:500; margin-top:2px;">${subParts.join(' · ')}</div>`
+            : "";
 
         // --- CORRECCIÓN: Buscamos el nombre real en la lista global ---
-        const prodReal = allProducts.find(p => p.id === item.id);
+        const prodReal = productosMap[item.id] || allProducts.find(p => p.id === item.id);
         const nombreMostrado = prodReal ? prodReal.nombre : (item.nombre || item.id);
         // --------------------------------------------------------------
 

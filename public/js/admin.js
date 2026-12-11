@@ -123,7 +123,7 @@ async function inicializarGestor() {
         }
 
         // --- ACTUALIZAR LA VERSIÓN DEL SISTEMA EN FIRESTORE ---
-        const CLIENT_VERSION = "13.3.1";
+        const CLIENT_VERSION = "13.3.2";
         try {
             await db.collection("system").doc("config").set({
                 version: CLIENT_VERSION,
@@ -676,6 +676,7 @@ function abrirModalProducto(prodId) {
             document.getElementById("prod-price").value = prod.precio || '';
             document.getElementById("prod-unit").value = prod.unidad || '';
             document.getElementById("prod-formato-envase").value = prod.formatoEnvase || '';
+            document.getElementById("prod-precio-base").checked = Boolean(prod.precioPorUnidadBase);
             document.getElementById("prod-conteo-ciego").checked = Boolean(prod.conteoCiego);
             document.getElementById("prod-category").value = prod.categoria || '';
             document.getElementById("prod-supplier").value = prod.supplierId;
@@ -692,6 +693,7 @@ function abrirModalProducto(prodId) {
         document.getElementById("prod-id").value = "";
         document.getElementById("prod-original-supplier").value = "";
         document.getElementById("prod-formato-envase").value = "";
+        document.getElementById("prod-precio-base").checked = false;
         document.getElementById("prod-conteo-ciego").checked = false;
         document.getElementById("prod-responsible").value = "Todos";
         document.getElementById("prod-agora-ing").value = "";
@@ -762,6 +764,7 @@ async function guardarProducto(event) {
     const precioVal = document.getElementById("prod-price").value;
     const unidad = document.getElementById("prod-unit").value.trim();
     const formatoEnvase = (document.getElementById("prod-formato-envase")?.value || "").trim();
+    const precioPorUnidadBase = Boolean(document.getElementById("prod-precio-base")?.checked);
     const conteoCiego = Boolean(document.getElementById("prod-conteo-ciego")?.checked);
     const categoria = document.getElementById("prod-category").value.trim();
     const proveedor = document.getElementById("prod-supplier").value;
@@ -784,6 +787,7 @@ async function guardarProducto(event) {
             nombre: nombre,
             unidad: unidad,
             formatoEnvase: formatoEnvase || null,
+            precioPorUnidadBase: precioPorUnidadBase,
             conteoCiego: conteoCiego,
             categoria: categoria,
             responsable: responsable,
@@ -2308,6 +2312,16 @@ async function ejecutarAplicarCambiosPrecios() {
             if (item.escandalloInfo) {
                 updateData.escandalloInfo = item.escandalloInfo;
                 p.escandalloInfo = item.escandalloInfo;
+                const escU = (item.escandalloInfo.unidad || '').toLowerCase();
+                const isContainerU = /\b(saco|caja|paquete|bolsa|garrafa|bandeja|pack|cart[oó]n)\b/i.test(p.unidad || '');
+                const escCant = parseFloat(String(item.escandalloInfo.cantidad || '').replace(',', '.')) || 0;
+                if (isContainerU && /\b(kg|kilo|litro|^l$)\b/.test(escU) && escCant > 1 && p.precioPorUnidadBase === undefined) {
+                    const pUnit = parseFloat(item.escandalloInfo.precioUnitarioSinIva) || 0;
+                    if (pUnit > 0 && Math.abs(parseFloat(item.nuevoPrecio) - pUnit) < 0.05) {
+                        updateData.precioPorUnidadBase = true;
+                        p.precioPorUnidadBase = true;
+                    }
+                }
             }
 
             batch.update(ref, updateData);
@@ -2405,6 +2419,16 @@ async function sincronizarEscandalloSilencioso(lunesStr) {
                 if (item.escandalloInfo) {
                     updateData.escandalloInfo = item.escandalloInfo;
                     p.escandalloInfo = item.escandalloInfo;
+                    const escU = (item.escandalloInfo.unidad || '').toLowerCase();
+                    const isContainerU = /\b(saco|caja|paquete|bolsa|garrafa|bandeja|pack|cart[oó]n)\b/i.test(p.unidad || '');
+                    const escCant = parseFloat(String(item.escandalloInfo.cantidad || '').replace(',', '.')) || 0;
+                    if (isContainerU && /\b(kg|kilo|litro|^l$)\b/.test(escU) && escCant > 1 && p.precioPorUnidadBase === undefined) {
+                        const pUnit = parseFloat(item.escandalloInfo.precioUnitarioSinIva) || 0;
+                        if (pUnit > 0 && Math.abs(parseFloat(item.nuevoPrecio) - pUnit) < 0.05) {
+                            updateData.precioPorUnidadBase = true;
+                            p.precioPorUnidadBase = true;
+                        }
+                    }
                 }
 
                 batch.update(ref, updateData);

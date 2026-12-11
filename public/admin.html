@@ -12,7 +12,7 @@
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
     
     <!-- Custom Admin Styles -->
-    <link rel="stylesheet" href="css/admin.css?v=13.3.1">
+    <link rel="stylesheet" href="css/admin.css?v=13.3.2">
 </head>
 <body>
 
@@ -196,6 +196,13 @@
                 <div class="form-group">
                     <label class="form-label" for="prod-formato-envase">Formato / contenido del bulto</label>
                     <input type="text" id="prod-formato-envase" class="form-input" placeholder="Ej: 25 kg, 24 uds, 5 L" oninput="autoSugerirFactorDesdeFormato(this.value)">
+                </div>
+
+                <div class="form-group">
+                    <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:#0f172a; background:#f8fafc; border:1px solid #e2e8f0; padding:10px 12px; border-radius:10px; cursor:pointer;">
+                        <input type="checkbox" id="prod-precio-base" style="width:18px; height:18px; accent-color:#2563eb;">
+                        Precio por unidad base (€/kg, €/L o €/ud)
+                    </label>
                 </div>
 
                 <div class="form-group">
@@ -514,7 +521,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
     
     <!-- Configuración del Proyecto e Inicialización -->
-    <script type="module" src="js/admin.js?v=13.3.1"></script>
+    <script type="module" src="js/admin.js?v=13.3.2"></script>
 
 </body>
 </html>

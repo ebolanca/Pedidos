@@ -1,5 +1,5 @@
 # Estado del Proyecto: Pedidos
-> Última actualización: 2026-12-11 10:52 | Versión: v13.3.1 | Rama: main
+> Última actualización: 2026-12-11 12:18 | Versión: v13.3.2 | Rama: main
 
 ## 1. Resumen y Arquitectura (Estable)
 - **Propósito:** App PWA de pedidos a proveedores y gestión de catálogo para Raíl, con panel Admin y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
@@ -13,10 +13,10 @@
 - 2026-12-01: Integración de consumo real Ágora TPV + histórico de facturas 6m con tope de cordura en sugerencias y relleno de precios faltantes.
 - 2026-12-04 (`v12.0.0`): Hardening de seguridad (`firestore.rules`, retirada de API key en cliente), protección XSS/borrado y SW sin interceptar peticiones externas.
 - 2026-12-10 (`v12.2.2`–`v12.2.4`): Catálogo ampliado y saneado (`36` proveedores / `610` productos), `diasPedido`/`avisarA` en 22 proveedores, `revisadoPorUsuario` en `borradores/{prov}`, normalización `Botella 1 L`/`0.70 L` en `Reyes magos`, lectura restaurada para `isGestionRail()`, y `sugerencias/*` 100% válidas.
-- 2026-12-11 (`v13.0.0`–`v13.3.1`): Rediseño UI principal **Daylight / Light-First**, purga de código muerto y asistente IA (`asistente_pedidos_logs` cerrado), vaciado automático de `borradores/{prov}` tras envío, WhatsApp con `window.location.href`, retirada de `Cargar`, motor `agora_logic.js` en bultos reales (`Math.round` + multi-bulto + `formatoEnvase`), campo legible `formatoEnvase` en tarjetas/Admin/`209` productos, **Modo Lector dual** (`48 h`, tachados en `localStorage`, `lector_dismissed_orders` por ID único) y **conteo ciego selectivo** activo en piloto de `11` artículos críticos (con respaldo `agoraInsights` en `stockObjetivo`, ajuste manual de `PEDIR` y registro completo en `conteos_stock` incluyendo `cantidad_pedida: 0`). Tag de respaldo: `pre-ui-daylight-v13`.
+- 2026-12-11 (`v13.0.0`–`v13.3.2`): Rediseño UI principal **Daylight / Light-First**, purga de código muerto y asistente IA (`asistente_pedidos_logs` cerrado), vaciado automático de `borradores/{prov}` tras envío, WhatsApp con `window.location.href`, retirada de `Cargar`, motor `agora_logic.js` en bultos reales (`Math.round` + multi-bulto + `formatoEnvase` + alias `patatas`/`cebollas`), campo legible `formatoEnvase` en tarjetas/Modo Lector/Admin, **Modo Lector dual** (`48 h`, tachados en `localStorage`, `lector_dismissed_orders` por ID único, formato `unidad · formatoEnvase · precio bulto`), **conteo ciego selectivo** en piloto de `11` críticos (`conteos_stock`), limpieza de `99` nombres redundantes (backup `pre_clean_names_v1332.json`) y cálculo exacto de precio por bulto (`v8_getPrecioBulto` + flag `precioPorUnidadBase` en `21` refs y Admin/Escandallo). Tag de respaldo: `pre-ui-daylight-v13`.
 
 ## 3. Estado Actual (Prod / Local)
-- **Funcionando:** `v13.3.1` y `firestore.rules` desplegadas en `pedidos-rail-app-2025-87f2c` (`system/config`, Hosting, Rules y `admin.js` verificados en `13.3.1`); `main...origin/main` y OMEN sincronizados. Catálogo Firestore en **36 proveedores / 610 productos** (`11` con `conteoCiego: true`); `sugerencias/*` (`04:40:45`) `31/31` válidas; `conteos_stock` habilitada.
+- **Funcionando:** `v13.3.2` y `firestore.rules` desplegadas en `pedidos-rail-app-2025-87f2c` (`system/config`, Hosting, Rules y `admin.js` verificados en `13.3.2`); `main...origin/main` y OMEN sincronizados. Catálogo Firestore en **36 proveedores / 610 productos** (`11` con `conteoCiego: true`, `21` con `precioPorUnidadBase: true`, `99` nombres saneados); `sugerencias/*` (`04:40:45`) `31/31` válidas; `conteos_stock` habilitada.
 - **Errores conocidos / Deuda:** `Dibece` conserva `DIBECE_infusiontila` y `DIBECE_infusiontenegroconcanela` (sin equivalente en `Teainfusion`). `PASCUAL_nescafe` coexiste con `VECINO_cafenescafemonodosis` y `REYESMAGOS_cachaca` con `REYESMAGOS_cachaza`.
 
 ## 4. Próximos Pasos (Pendiente)
@@ -26,6 +26,6 @@
 
 ## 5. Última Sesión (Contexto de Reanudación)
 - **Hecho:**
-  - Reforzado `v8_getStockObjetivo()` con respaldo de `agoraInsights` (cuando no hay sugerencia GestionRail), habilitado ajuste manual en `PEDIR` tras introducir el stock contado y verificado el registro completo de `conteos_stock` incluyendo `cantidad_pedida: 0`.
-  - Activado piloto `conteoCiego: true` en `11` artículos críticos (`105`, `Dibece`, `Mahou`, `Coca cola`, `Cafento`, `Reyes magos`), desplegada `v13.3.1` en Hosting (HTTP `200` en 4 endpoints), subida a `main` y sincronizado OMEN.
-- **Punto exacto donde se dejó:** `v13.3.1` en producción (Hosting) con piloto de 11 productos en conteo ciego y repos MSI/OMEN limpios y sincronizados en `main`.
+  - Backup `scripts/backups/pre_clean_names_v1332.json` y migración Firestore (`114` docs): limpiados `99` nombres con peso/formato redundante (evitando colisiones en `Brillante`/`Chinos`/`Makro` y `Aceite de sésamo`, moviendo formato a `formatoEnvase` y `factorEnvase: 100` en Canónigos/Rúcula) y marcados `21` productos con `precioPorUnidadBase: true` (`12` `Mercamadrid` `€/kg` + `9` `Vecino` `€/ud` con multipack).
+  - Implementado `v8_getPrecioBulto()` y `v8_formatearUnidadDisplay()` en `main.js` (Modo Hacer Pedido + Modo Lector con sublínea `unidad · formatoEnvase · precio€`), alias `patatas`/`cebollas` en `agora_logic.js`, checkbox `#prod-precio-base` + auto-detección Escandallo en `admin.html`/`admin.js`, desplegada `v13.3.2` en Hosting (HTTP `200` en 4 endpoints), subida a `main` y sincronizado OMEN.
+- **Punto exacto donde se dejó:** `v13.3.2` en producción (Hosting) con nombres limpios, precio por bulto exacto en Modo Pedido/Lector y repos MSI/OMEN limpios y sincronizados en `main`.
