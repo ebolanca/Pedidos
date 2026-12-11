@@ -34,11 +34,15 @@ export function normAgoraKey(str) {
         .replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-function parseEsNum(v) {
+export function parseNumberSafe(v) {
     if (v === null || v === undefined || v === '') return 0;
     if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
-    const n = parseFloat(v.toString().replace(',', '.').trim());
+    const n = parseFloat(String(v).replace(',', '.').trim());
     return Number.isFinite(n) ? n : 0;
+}
+
+function parseEsNum(v) {
+    return parseNumberSafe(v);
 }
 
 function isKgUnit(u) {
@@ -54,6 +58,27 @@ function isLiterUnit(u) {
 function isUdUnit(u) {
     const nu = normAgoraKey(u);
     return nu === 'ud' || nu === 'uds' || nu === 'unidad' || nu === 'unidades';
+}
+
+function isContainerUnit(u) {
+    return /\b(saco|sacos|caja|cajas|paquete|paquetes|bolsa|bolsas|bandeja|bandejas|garrafa|garrafas|pack|packs|cart[oó]n|cartones)\b/i.test(String(u || ''));
+}
+
+function isSimpleUnit(u) {
+    return isKgUnit(u) || isLiterUnit(u) || isUdUnit(u);
+}
+
+function convertToBaseGml(num, unitStr) {
+    if (!Number.isFinite(num) || num <= 0) return 0;
+    const u = normAgoraKey(unitStr);
+    if (u === 'kg' || u === 'kilo' || u === 'kilos' || u === 'l' || u === 'litro' || u === 'litros') {
+        return num * 1000;
+    }
+    if (u === 'cl') return num * 10;
+    if (u === 'g' || u === 'gr' || u === 'gramo' || u === 'gramos' || u === 'ml') {
+        return num;
+    }
+    return 0;
 }
 
 export async function cargarDatosAgora(forceRefresh = false) {
@@ -123,46 +148,98 @@ function resolverClaveAgora(prod, resumen) {
     return null;
 }
 
-function resolverFactorEnvase(prod, match) {
-    if (prod.agoraConfig && parseEsNum(prod.agoraConfig.factorEnvase) > 0) {
-        return parseEsNum(prod.agoraConfig.factorEnvase);
+export function resolverFactorEnvase(prod, match) {
+    // Nivel 1: Override manual desde Admin (máxima prioridad)
+    if (prod.agoraConfig && parseNumberSafe(prod.agoraConfig.factorEnvase) > 0) {
+        return parseNumberSafe(prod.agoraConfig.factorEnvase);
     }
 
-    const fi = prod.facturaInfo || null;
-    const esc = prod.escandalloInfo || null;
+    const texto = `${prod.nombre || ''} ${prod.unidad || ''}`;
+    const esContenedor = isContainerUnit(prod.unidad || '');
 
-    if (match.tipo === 'directa') {
-        // Ventas directas siempre vienen en unidades de venta (ej. 1 botella, 1 lata)
-        if (fi && parseEsNum(fi.unidadesPorEnvase) > 1) return parseEsNum(fi.unidadesPorEnvase);
-        if (esc && isUdUnit(esc.unidad) && parseEsNum(esc.cantidad) > 0) return parseEsNum(esc.cantidad);
-        if (fi && isUdUnit(fi.unidadMedida) && parseEsNum(fi.cantidadPorEnvase) > 0) return parseEsNum(fi.cantidadPorEnvase);
-        return 1;
-    }
-
-    // Para ingredientes de recetas: cantidadPorEnvase en factura/escandallo suele estar en kg, L o uds;
-    // en agora_consumo los ingredientes de peso/volumen vienen en gramos/ml.
-    const cap = (fi && parseEsNum(fi.cantidadPorEnvase) > 0)
-        ? parseEsNum(fi.cantidadPorEnvase)
-        : (esc ? parseEsNum(esc.cantidad) : 0);
-    const unit = (fi && fi.unidadMedida) ? fi.unidadMedida : (esc ? esc.unidad : '');
-
-    if (cap > 0) {
-        if (isKgUnit(unit) || isLiterUnit(unit)) return cap * 1000;
-        if (isUdUnit(unit)) {
-            if (fi && parseEsNum(fi.unidadesPorEnvase) > 1 && cap <= 1) {
-                return parseEsNum(fi.unidadesPorEnvase);
-            }
-            return cap;
+    // Nivel 2: Parser explícito de bulto en prod.nombre + prod.unidad
+    const multiMatch = texto.match(/(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gr|gramos?|l|litros?|cl|ml)\b/i);
+    if (multiMatch) {
+        const mult = parseInt(multiMatch[1], 10);
+        const mag = parseNumberSafe(multiMatch[2]);
+        const unit = multiMatch[3];
+        if (mult > 0) {
+            if (match.tipo === 'directa') return mult;
+            const baseVal = convertToBaseGml(mag, unit);
+            if (baseVal > 0) return mult * baseVal;
         }
     }
 
-    // Último recurso si el sheet indicaba unidadSheet
-    const uSheet = match.data.unidadSheet || '';
-    const qSheet = parseEsNum(match.data.cantidadSheet);
-    if (qSheet > 0) {
-        if (isKgUnit(uSheet) || isLiterUnit(uSheet)) return qSheet * 1000;
-        if (isUdUnit(uSheet)) return qSheet;
+    if (match.tipo === 'directa') {
+        const contQtyMatch = texto.match(/(?:caja|pack|paquete|bolsa|bandeja)\s*(?:de\s*)?(\d+)\b/i)
+            || texto.match(/(\d+)\s*(?:uds?|unidades?)\b/i);
+        if (contQtyMatch) {
+            const n = parseInt(contQtyMatch[1], 10);
+            if (n > 0) return n;
+        }
+    } else {
+        // match.tipo === 'ingrediente': buscar magnitud en g/ml/kg/L/cl
+        const magRe = /(\(\s*)?(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gr|gramos?|l|litros?|cl|ml)\b(\s*\))?/gi;
+        let m;
+        let firstValid = 0;
+        let parenTotal = 0;
+        while ((m = magRe.exec(texto)) !== null) {
+            const valGml = convertToBaseGml(parseNumberSafe(m[2]), m[3]);
+            if (valGml <= 0) continue;
+            const enParentesis = Boolean(m[1] && m[4]);
+            // Regla anti-error: en contenedores, ignorar formatos individuales < 500 g/ml si no van entre paréntesis como total
+            if (esContenedor && valGml < 500 && !enParentesis) continue;
+            if (enParentesis && esContenedor && valGml >= 500 && !parenTotal) {
+                parenTotal = valGml;
+            }
+            if (!firstValid) firstValid = valGml;
+        }
+        if (parenTotal > 0) return parenTotal;
+        if (firstValid > 0) return firstValid;
     }
+
+    // Nivel 3: escandalloInfo
+    const esc = prod.escandalloInfo || null;
+    const escCant = esc ? parseNumberSafe(esc.cantidad) : 0;
+    const escUnit = esc ? (esc.unidad || '') : '';
+    if (escCant > 0) {
+        if (match.tipo === 'directa') {
+            if (isUdUnit(escUnit)) return escCant;
+        } else {
+            if (isKgUnit(escUnit) || isLiterUnit(escUnit)) return escCant * 1000;
+            if (isUdUnit(escUnit)) return escCant;
+        }
+    }
+
+    // Nivel 4: facturaInfo saneado
+    const fi = prod.facturaInfo || null;
+    if (match.tipo === 'directa') {
+        if (fi && parseNumberSafe(fi.unidadesPorEnvase) > 0) {
+            return parseNumberSafe(fi.unidadesPorEnvase);
+        }
+    } else if (fi && parseNumberSafe(fi.cantidadPorEnvase) > 0) {
+        const cap = parseNumberSafe(fi.cantidadPorEnvase);
+        const um = fi.unidadMedida || '';
+        const mult = (isKgUnit(um) || isLiterUnit(um)) ? 1000 : (isUdUnit(um) ? 1 : 0);
+        if (mult > 0) {
+            const val = cap * mult;
+            if (val >= 50) return val;
+        }
+    }
+
+    // Nivel 5: Fallback seguro según prod.unidad
+    if (isSimpleUnit(prod.unidad || '')) {
+        const uSheet = match.data ? (match.data.unidadSheet || '') : '';
+        const qSheet = match.data ? parseNumberSafe(match.data.cantidadSheet) : 0;
+        if (qSheet > 0) {
+            if (isKgUnit(uSheet) || isLiterUnit(uSheet)) return qSheet * 1000;
+            if (isUdUnit(uSheet)) return qSheet;
+        }
+        if (isKgUnit(prod.unidad) || isLiterUnit(prod.unidad)) return 1000;
+        if (isUdUnit(prod.unidad)) return 1;
+    }
+
+    // Contenedor sin factor fiable -> 0 (nunca sugerir kilos sueltos como si fueran sacos/cajas)
     return 0;
 }
 
@@ -241,6 +318,8 @@ export function calcularInsightsProveedor(products, proveedor, orderDocs = []) {
             ? parseEsNum(p.agoraConfig.cadenciaMinDias)
             : (fi && parseEsNum(fi.cadenciaDiasMedia) > 0 ? parseEsNum(fi.cadenciaDiasMedia) : 0);
 
+        const enEnfriamiento = (cadenciaConfig >= 7 && diasDesdeUltima !== null && diasDesdeUltima < (cadenciaConfig * 0.75));
+
         if (match && factor > 0) {
             const qty7dEnv = match.data.qty7d / factor;
             const qty14dEnv = match.data.qty14d / factor;
@@ -258,14 +337,14 @@ export function calcularInsightsProveedor(products, proveedor, orderDocs = []) {
             const rawIdeal = mediaDiaria * diasProxCompra * 1.15;
             let idealEnvases = rawIdeal <= 0.15 ? 0 : Math.max(1, Math.ceil(rawIdeal));
 
-            // Sugerencia directa: reponer lo salido desde último pedido (o 7d si no hay fecha reciente)
+            // Sugerencia directa: bultos enteros hacia arriba si supera 0.25 bultos
             const baseDirecta = (desdeUltimoEnv !== null) ? desdeUltimoEnv : qty7dEnv;
-            let sugeridoEnvases = baseDirecta <= 0.2 ? 0 : Math.max(1, Math.round(baseDirecta));
+            let sugeridoEnvases = baseDirecta <= 0.25 ? 0 : Math.ceil(baseDirecta);
 
             // Tope de cordura frente a compras reales de facturas (6 meses = ~26 semanas)
             let desfaseEscandallo = false;
-            if (fi && parseEsNum(fi.bultos6Meses) > 0) {
-                const mediaSemanalFactura = parseEsNum(fi.bultos6Meses) / 26;
+            if (fi && parseNumberSafe(fi.bultos6Meses) > 0) {
+                const mediaSemanalFactura = parseNumberSafe(fi.bultos6Meses) / 26;
                 const topeCordura = Math.max(3, Math.ceil(mediaSemanalFactura * 3));
                 if (sugeridoEnvases > topeCordura || idealEnvases > topeCordura) {
                     desfaseEscandallo = true;
@@ -276,6 +355,7 @@ export function calcularInsightsProveedor(products, proveedor, orderDocs = []) {
 
             insights[p.id] = {
                 tipo: 'agora',
+                sinFactorEnvase: false,
                 ingredienteNombre: match.data.nombre || p.nombre,
                 factorEnvase: factor,
                 qty7dEnv: parseFloat(qty7dEnv.toFixed(1)),
@@ -287,11 +367,26 @@ export function calcularInsightsProveedor(products, proveedor, orderDocs = []) {
                 desfaseEscandallo,
                 diasProxCompra,
                 diasDesdeUltima,
-                cadenciaDias: cadenciaConfig
+                ultimaFecha,
+                cadenciaDias: cadenciaConfig,
+                enEnfriamiento
+            };
+        } else if (match && factor <= 0) {
+            // Contenedor trazable sin factor fiable: no calcular sugerencia en bultos, conservar cadencia
+            insights[p.id] = {
+                tipo: 'agora',
+                sinFactorEnvase: true,
+                ingredienteNombre: match.data.nombre || p.nombre,
+                factorEnvase: 0,
+                sugeridoEnvases: 0,
+                idealEnvases: 0,
+                diasDesdeUltima,
+                ultimaFecha,
+                cadenciaDias: cadenciaConfig,
+                enEnfriamiento
             };
         } else if (diasDesdeUltima !== null || cadenciaConfig > 0) {
             // Producto sin trazabilidad TPV (limpieza, menaje, consumibles lentos)
-            const enEnfriamiento = (cadenciaConfig >= 7 && diasDesdeUltima !== null && diasDesdeUltima < (cadenciaConfig * 0.75));
             insights[p.id] = {
                 tipo: 'cadencia',
                 diasDesdeUltima,
@@ -313,7 +408,7 @@ export function evaluarAvisoCantidad(insight, qty) {
     const q = parseEsNum(qty);
     if (!insight || q <= 0) return null;
 
-    if (insight.tipo === 'agora') {
+    if (insight.tipo === 'agora' && !insight.sinFactorEnvase) {
         const ref14 = insight.qty14dEnv || 0;
         if (ref14 === 0 && q >= 2) {
             return {
@@ -327,7 +422,7 @@ export function evaluarAvisoCantidad(insight, qty) {
                 texto: `⚠️ Consumo 14d en Ágora: ${ref14} (estás pidiendo ${q})`
             };
         }
-    } else if (insight.tipo === 'cadencia') {
+    } else if (insight.tipo === 'cadencia' || insight.sinFactorEnvase) {
         if (insight.enEnfriamiento) {
             return {
                 nivel: 'danger',

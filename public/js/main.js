@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.0.3';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.0.3';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.0.3';
-import { db, auth } from './modules/firebase-init.js?v=13.0.3';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.0.3';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.0.3';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.0.3';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.1.0';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.1.0';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.1.0';
+import { db, auth } from './modules/firebase-init.js?v=13.1.0';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.1.0';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.1.0';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.1.0';
 
 
 
@@ -1152,6 +1152,28 @@ function v8_verInfoEscandallo(idProd) {
     modal.classList.add("active");
 }
 
+function formatearUnidadEnvase(unidad, cantidad) {
+    const uRaw = (unidad || '').toString().trim();
+    const esSingular = Math.abs(parseFloat(cantidad) - 1) < 0.001;
+    const base = uRaw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+    if (/\bsaco/.test(base)) return esSingular ? 'saco' : 'sacos';
+    if (/\bcaja/.test(base)) return esSingular ? 'caja' : 'cajas';
+    if (/\bpaquete/.test(base)) return esSingular ? 'paquete' : 'paquetes';
+    if (/\bgarrafa/.test(base)) return esSingular ? 'garrafa' : 'garrafas';
+    if (/\bbolsa/.test(base)) return esSingular ? 'bolsa' : 'bolsas';
+    if (/\bbandeja/.test(base)) return esSingular ? 'bandeja' : 'bandejas';
+    if (/\bpack/.test(base)) return esSingular ? 'pack' : 'packs';
+    if (/\bcarton/.test(base)) return esSingular ? 'cartón' : 'cartones';
+    if (/\bbotella/.test(base)) return esSingular ? 'botella' : 'botellas';
+    if (/\bbrick/.test(base)) return esSingular ? 'brick' : 'bricks';
+    if (/\bbote/.test(base)) return esSingular ? 'bote' : 'botes';
+    if (/\blata/.test(base)) return esSingular ? 'lata' : 'latas';
+    if (/\b(kg|kilo)/.test(base)) return 'kg';
+    if (/\b(litro|^l\b)/.test(base)) return 'L';
+    return esSingular ? 'ud' : 'uds';
+}
+
 function v8_renderTabla() {
     const wrapper = document.getElementById("v8-tabla-wrapper");
 
@@ -1293,10 +1315,14 @@ function v8_renderTabla() {
             if (grLinea) {
                 const stTxt = grLinea.existencias !== undefined ? `Stock ${grLinea.existencias} · ` : '';
                 refPillHtml = `<span class="dl-ref-pill gr">${stTxt}Sug. ${grLinea.cantidad}</span>`;
-            } else if (ins && ins.tipo === 'agora') {
+            } else if (ins && ins.tipo === 'agora' && !ins.sinFactorEnvase) {
+                const qtyFmt = Number.isInteger(ins.qty7dEnv)
+                    ? String(ins.qty7dEnv)
+                    : String(ins.qty7dEnv).replace('.', ',');
+                const unidadTxt = formatearUnidadEnvase(p.unidad, ins.qty7dEnv);
                 const sugPart = ins.sugeridoEnvases > 0 ? ` · Sug. ${ins.sugeridoEnvases}` : '';
-                refPillHtml = `<span class="dl-ref-pill neutral">Ágora 7d: ${ins.qty7dEnv}${sugPart}</span>`;
-            } else if (ins && ins.tipo === 'cadencia') {
+                refPillHtml = `<span class="dl-ref-pill neutral">7d: ${qtyFmt} ${unidadTxt}${sugPart}</span>`;
+            } else if (ins && (ins.tipo === 'cadencia' || ins.sinFactorEnvase) && (ins.diasDesdeUltima !== null || ins.cadenciaDias > 0)) {
                 const pillCls = ins.enEnfriamiento ? 'warn' : 'neutral';
                 const dTxt = ins.diasDesdeUltima !== null ? `Hace ${ins.diasDesdeUltima}d` : 'Sin compra rec.';
                 const cTxt = ins.cadenciaDias > 0 ? ` · ~${Math.round(ins.cadenciaDias)}d` : '';
@@ -1701,12 +1727,12 @@ function v8_calcularSugerenciasBackground() {
                 let lblFinal = idealLabels[pid] || '';
                 let tooltip = '';
 
-                if (ins.tipo === 'agora') {
+                if (ins.tipo === 'agora' && !ins.sinFactorEnvase) {
                     sugFinal = ins.sugeridoEnvases > 0 ? ins.sugeridoEnvases : 0;
                     idealFinal = ins.idealEnvases;
                     lblFinal = `Ideal Ágora (${ins.diasProxCompra}d): ${idealFinal}`;
-                    tooltip = `Ágora 7d: ${ins.qty7dEnv} | 14d: ${ins.qty14dEnv}` + (ins.desdeUltimoEnv !== null ? ` | Desde último: ${ins.desdeUltimoEnv}` : '');
-                } else if (ins.tipo === 'cadencia' && ins.enEnfriamiento) {
+                    tooltip = `7d: ${ins.qty7dEnv} | 14d: ${ins.qty14dEnv}` + (ins.desdeUltimoEnv !== null ? ` | Desde último: ${ins.desdeUltimoEnv}` : '');
+                } else if ((ins.tipo === 'cadencia' || ins.sinFactorEnvase) && ins.enEnfriamiento) {
                     sugFinal = 0;
                     idealFinal = 0;
                     lblFinal = `Comprado hace ${ins.diasDesdeUltima}d (dura ~${Math.round(ins.cadenciaDias)}d)`;
