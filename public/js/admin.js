@@ -123,7 +123,7 @@ async function inicializarGestor() {
         }
 
         // --- ACTUALIZAR LA VERSIÓN DEL SISTEMA EN FIRESTORE ---
-        const CLIENT_VERSION = "13.2.1";
+        const CLIENT_VERSION = "13.3.0";
         try {
             await db.collection("system").doc("config").set({
                 version: CLIENT_VERSION,
@@ -676,6 +676,7 @@ function abrirModalProducto(prodId) {
             document.getElementById("prod-price").value = prod.precio || '';
             document.getElementById("prod-unit").value = prod.unidad || '';
             document.getElementById("prod-formato-envase").value = prod.formatoEnvase || '';
+            document.getElementById("prod-conteo-ciego").checked = Boolean(prod.conteoCiego);
             document.getElementById("prod-category").value = prod.categoria || '';
             document.getElementById("prod-supplier").value = prod.supplierId;
             document.getElementById("prod-responsible").value = prod.responsable || 'Todos';
@@ -691,6 +692,7 @@ function abrirModalProducto(prodId) {
         document.getElementById("prod-id").value = "";
         document.getElementById("prod-original-supplier").value = "";
         document.getElementById("prod-formato-envase").value = "";
+        document.getElementById("prod-conteo-ciego").checked = false;
         document.getElementById("prod-responsible").value = "Todos";
         document.getElementById("prod-agora-ing").value = "";
         const factorInput = document.getElementById("prod-agora-factor");
@@ -760,6 +762,7 @@ async function guardarProducto(event) {
     const precioVal = document.getElementById("prod-price").value;
     const unidad = document.getElementById("prod-unit").value.trim();
     const formatoEnvase = (document.getElementById("prod-formato-envase")?.value || "").trim();
+    const conteoCiego = Boolean(document.getElementById("prod-conteo-ciego")?.checked);
     const categoria = document.getElementById("prod-category").value.trim();
     const proveedor = document.getElementById("prod-supplier").value;
     const responsable = document.getElementById("prod-responsible").value;
@@ -781,6 +784,7 @@ async function guardarProducto(event) {
             nombre: nombre,
             unidad: unidad,
             formatoEnvase: formatoEnvase || null,
+            conteoCiego: conteoCiego,
             categoria: categoria,
             responsable: responsable,
             proveedor: proveedor,

@@ -88,6 +88,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /conteos_stock/{conteoId} {
+      allow create: if isSignedIn();
+      allow read: if isSignedIn() || isGestionRail();
+      allow update, delete: if isAdmin();
+    }
+
     match /system/{docId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();

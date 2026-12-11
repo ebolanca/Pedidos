@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.2.1';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.2.1';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.2.1';
-import { db, auth } from './modules/firebase-init.js?v=13.2.1';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.2.1';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.2.1';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.2.1';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.3.0';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.3.0';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.3.0';
+import { db, auth } from './modules/firebase-init.js?v=13.3.0';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.3.0';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.3.0';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.3.0';
 
 
 
@@ -32,6 +32,7 @@ let agoraInsights = {};
 let gestionRailSug = null;
 let v8_inputMode = 'direct'; // 'direct' | 'inventory'
 let inventoryCounts = {}; // { [pid]: number }
+let blindCounts = {}; // { [pid]: number } conteo ciego de stock en local
 let idealStocks = {}; // { [pid]: number }
 let idealLabels = {}; // { [pid]: string }
 let v8_filter = 'todos', v8_expanded = true, v8_expandedId = null;
@@ -437,7 +438,7 @@ function v8_cambiarProveedor() {
     if (menuTitle) menuTitle.innerText = `Opciones · ${currentProv}`;
     document.getElementById("v8-tabla-wrapper").innerHTML = v8_renderSkeleton();
     
-    cart = {}; cartNotes = {}; suggestions = {}; agoraInsights = {}; inventoryCounts = {}; idealStocks = {}; idealLabels = {}; v8_inputMode = 'direct';
+    cart = {}; cartNotes = {}; suggestions = {}; agoraInsights = {}; inventoryCounts = {}; blindCounts = {}; idealStocks = {}; idealLabels = {}; v8_inputMode = 'direct';
     v8_actualizarModoEntradaUI();
 
     db.collection("proveedores").doc(currentProv).collection("productos").get()
@@ -711,6 +712,52 @@ function v8_cambiarModoEntrada(mode) {
     v8_actualizarModoEntradaUI();
     showToast(mode === 'direct' ? "Modo: Pedir Directo" : "Modo: Contar Stock (Tengo)", "info");
     v8_renderTabla();
+}
+
+function v8_getStockObjetivo(id) {
+    const grLinea = (gestionRailSug && gestionRailSug.mapById) ? gestionRailSug.mapById[id] : null;
+    if (grLinea) {
+        const obj = (parseFloat(grLinea.existencias) || 0) + (parseFloat(grLinea.cantidad) || 0);
+        if (obj > 0) return obj;
+    }
+    if (idealStocks[id] !== undefined && parseFloat(idealStocks[id]) > 0) {
+        return parseFloat(idealStocks[id]);
+    }
+    if (suggestions[id] !== undefined && parseFloat(suggestions[id]) > 0) {
+        return parseFloat(suggestions[id]);
+    }
+    return 1;
+}
+
+function v8_setBlindStock(id, val) {
+    const oldQty = cart[id] || 0;
+    if (val === "" || val === null || val === undefined) {
+        delete blindCounts[id];
+        delete cart[id];
+    } else {
+        const numVal = parseFloat(String(val).replace(',', '.'));
+        if (isNaN(numVal) || numVal < 0) {
+            delete blindCounts[id];
+            delete cart[id];
+        } else {
+            blindCounts[id] = numVal;
+            const objetivo = v8_getStockObjetivo(id);
+            const pedir = Math.max(0, Math.ceil(objetivo - numVal));
+            if (pedir > 0) cart[id] = pedir;
+            else delete cart[id];
+        }
+    }
+    v8_autoGestionPeso(id, cart[id] || 0, oldQty);
+    v8_escribirEnBorrador();
+    v8_renderTabla();
+}
+
+function v8_stepBlindStock(id, delta, ev) {
+    if (ev) ev.stopPropagation();
+    haptic('light');
+    const curr = blindCounts[id] !== undefined ? parseFloat(blindCounts[id]) : 0;
+    const next = Math.max(0, parseFloat((curr + delta).toFixed(2)));
+    v8_setBlindStock(id, next);
 }
 
 function v8_setInventory(id, val) {
@@ -1310,9 +1357,14 @@ function v8_renderTabla() {
             const grLinea = (gestionRailSug && gestionRailSug.mapById) ? gestionRailSug.mapById[p.id] : null;
             const sugVal = grLinea ? grLinea.cantidad : (suggestions[p.id] || 0);
 
-            // Dato 3: Badge único conciso (GestionRail > Ágora > Cadencia > Sugerencia > Sin precio Admin)
+            const esConteoCiegoPersonal = (p.conteoCiego === true && !esAdmin && !p.esManual);
+            const esConteoCiegoAdmin = (p.conteoCiego === true && esAdmin && !p.esManual);
+
+            // Dato 3: Badge único conciso (Conteo ciego > GestionRail > Ágora > Cadencia > Sugerencia > Sin precio Admin)
             let refPillHtml = "";
-            if (grLinea) {
+            if (esConteoCiegoPersonal) {
+                refPillHtml = `<span class="dl-ref-pill blind">Conteo ciego</span>`;
+            } else if (grLinea) {
                 const stTxt = grLinea.existencias !== undefined ? `Stock ${grLinea.existencias} · ` : '';
                 refPillHtml = `<span class="dl-ref-pill gr">${stTxt}Sug. ${grLinea.cantidad}</span>`;
             } else if (ins && ins.tipo === 'agora' && !ins.sinFactorEnvase) {
@@ -1332,10 +1384,35 @@ function v8_renderTabla() {
             } else if (esAdmin && !p.esManual && (isNaN(precioNum) || precioNum <= 0)) {
                 refPillHtml = `<span class="dl-ref-pill warn">Sin precio</span>`;
             }
+            if (esConteoCiegoAdmin) {
+                refPillHtml = `<span class="dl-ref-pill blind">Conteo ciego</span>${refPillHtml ? ' ' + refPillHtml : ''}`;
+            }
 
-            // Dato 4: Selector táctil 44x44 px (o Contar Stock en modo inventario)
+            // Dato 4: Selector táctil 44x44 px (Conteo Ciego / Contar Stock / Pedir Directo)
             let controlAreaHtml = "";
-            if (v8_inputMode === 'inventory') {
+            if (esConteoCiegoPersonal) {
+                const hasBlind = blindCounts[p.id] !== undefined;
+                const blindVal = hasBlind ? blindCounts[p.id] : "";
+                const blindNum = hasBlind ? parseFloat(blindVal) : 0;
+                const needActiveClass = qtyNum > 0 ? 'active' : '';
+                controlAreaHtml = `
+                    <div class="dl-blind-wrap" onclick="event.stopPropagation()">
+                        <span class="dl-blind-label">Stock actual en local</span>
+                        <div class="dl-blind-row">
+                            <div class="dl-stepper">
+                                <button type="button" class="dl-step-btn minus" onclick="v8_stepBlindStock('${p.id}', -1, event)" ${(!hasBlind || blindNum <= 0) ? 'disabled' : ''} aria-label="Restar stock">−</button>
+                                <input type="number" inputmode="decimal" class="v8-qty-simple" value="${blindVal}" id="blind_${p.id}"
+                                       placeholder="?" onfocus="this.select()" onchange="v8_setBlindStock('${p.id}', this.value)" aria-label="Stock actual en local">
+                                <button type="button" class="dl-step-btn plus" onclick="v8_stepBlindStock('${p.id}', 1, event)" aria-label="Sumar stock">+</button>
+                            </div>
+                            <div class="dl-blind-need ${needActiveClass}" id="blind_need_${p.id}">
+                                <span style="font-size:9px; font-weight:700; opacity:0.8;">PEDIR</span>
+                                <span style="font-size:15px; font-weight:800;">${hasBlind ? qtyNum : '—'}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else if (v8_inputMode === 'inventory') {
                 const stockTengo = (inventoryCounts[p.id] !== undefined) ? inventoryCounts[p.id] : "";
                 const needActiveClass = (qtyNum > 0) ? 'active' : '';
                 controlAreaHtml = `
@@ -1415,7 +1492,7 @@ function v8_renderTabla() {
                 `;
             }
 
-            const sugDrawerBtn = (sugVal > 0 && !p.esManual)
+            const sugDrawerBtn = (sugVal > 0 && !p.esManual && !esConteoCiegoPersonal)
                 ? `<button type="button" class="dl-drawer-chip sug-apply" onclick="v8_setQty('${p.id}', ${sugVal})">Usar sugerencia (${sugVal})</button>`
                 : '';
 
@@ -1489,7 +1566,9 @@ function v8_toggleFiltro(f) { v8_setFiltro(v8_filter === f ? 'todos' : f); }
 
 function v8_aplicarSugerenciaGestionRail() {
     if (!gestionRailSug || !Array.isArray(gestionRailSug.lineas)) return;
+    const blindIds = new Set(allProducts.filter(p => p.conteoCiego === true).map(p => p.id));
     gestionRailSug.lineas.forEach(l => {
+        if (userRole !== 'admin' && blindIds.has(l.producto_id)) return; // No precargar en conteo ciego para personal
         if (l.cantidad > 0) cart[l.producto_id] = l.cantidad;
     });
     gestionRailSug.aplicada = true;
@@ -1549,8 +1628,14 @@ async function v8_cargarSugerenciaGestionRail(prov, snapHistDocs = []) {
         };
 
         if (borradorVacio) {
-            lineas.forEach(l => { cart[l.producto_id] = l.cantidad; });
-            v8_escribirEnBorrador(false);
+            const blindIds = new Set(allProducts.filter(p => p.conteoCiego === true).map(p => p.id));
+            let precargados = 0;
+            lineas.forEach(l => {
+                if (userRole !== 'admin' && blindIds.has(l.producto_id)) return; // No precargar en conteo ciego para personal
+                cart[l.producto_id] = l.cantidad;
+                precargados++;
+            });
+            if (precargados > 0) v8_escribirEnBorrador(false);
         }
         if (!(document.activeElement && document.activeElement.tagName === 'INPUT')) {
             v8_renderTabla();
@@ -1890,6 +1975,9 @@ function guardarPedidoFinal() {
         }
     }
 
+    const blindSnapshot = { ...blindCounts };
+    const cartSnapshot = { ...cart };
+
     return db.collection("pedidos").doc(id).set({
         id_unico: id,
         usuario: userName,
@@ -1912,16 +2000,46 @@ function guardarPedidoFinal() {
         items: cart,
         notas: cartNotes
     }, { merge: true }).then(() => {
+        // Registrar conteos ciegos realizados en la colección conteos_stock
+        const blindEntries = Object.entries(blindSnapshot).filter(([, v]) => v !== undefined && v !== "" && !isNaN(parseFloat(v)));
+        if (blindEntries.length > 0) {
+            blindEntries.forEach(([pid, stockContadoRaw]) => {
+                const p = allProducts.find(x => x.id === pid);
+                const grLinea = (gestionRailSug && gestionRailSug.mapById) ? gestionRailSug.mapById[pid] : null;
+                const stockContado = Number(parseFloat(stockContadoRaw).toFixed(2));
+                const stockTeorico = (grLinea && grLinea.existencias !== undefined && grLinea.existencias !== null)
+                    ? Number(parseFloat(grLinea.existencias).toFixed(2))
+                    : null;
+                const diferencia = stockTeorico !== null ? Number((stockContado - stockTeorico).toFixed(2)) : null;
+                const cantidadPedida = Number(parseFloat(cartSnapshot[pid] || 0).toFixed(2));
+
+                db.collection("conteos_stock").add({
+                    fecha: firebase.firestore.FieldValue.serverTimestamp(),
+                    fecha_corta: d,
+                    proveedor: currentProv,
+                    producto_id: pid,
+                    producto_nombre: p ? p.nombre : pid,
+                    stock_contado: stockContado,
+                    stock_teorico_sistema: stockTeorico,
+                    diferencia: diferencia,
+                    cantidad_pedida: cantidadPedida,
+                    usuario: userName,
+                    email: currentUser
+                }).catch(err => console.warn("Aviso guardando conteo ciego:", err));
+            });
+        }
+
         // Cancelar cualquier escritura pendiente del borrador
         if (writeDebounceTimer) {
             clearTimeout(writeDebounceTimer);
             writeDebounceTimer = null;
         }
 
-        // Resetear carrito y notas en memoria
+        // Resetear carrito, notas y conteos en memoria
         cart = {};
         cartNotes = {};
         inventoryCounts = {};
+        blindCounts = {};
 
         // Vaciar inmediatamente borradores/{proveedor} en Firestore
         if (currentProv) {
@@ -2482,15 +2600,15 @@ function v9_borrarBorradorDirecto(provName) {
     const src = v9_providerSources[provName];
 
     if (src && src.sourceType === 'pedido') {
-        if (!confirm(`¿Ocultar el pedido enviado de ${provName} en el Lector y limpiar los tachados?\n\nEl historial en Firestore no se modificará.`)) return;
+        if (!confirm(`Ocultar de este móvil el pedido enviado de ${provName} y limpiar los tachados?\n\nEl historial en Firestore no se modificará.`)) return;
         try { localStorage.removeItem(v9_getChecksKey(src.sourceId)); } catch (e) { }
         v9_dismissOrder(src.sourceId);
-        showToast("✅ Lista ocultada en Lector (historial intacto)", "info");
+        showToast("✅ Ocultado de este móvil (historial intacto)", "info");
         v9_cargarProveedoresResumen();
         return;
     }
 
-    if (!confirm(`⚠️ ¿Borrar la lista de ${provName}?\n(Desaparecerá para todos)`)) return;
+    if (!confirm(`⚠️ ¿Vaciar borrador compartido de ${provName}?\n\nDesaparecerá para todos los usuarios.`)) return;
 
     db.collection("borradores").doc(provName).delete()
         .then(() => {
@@ -2782,23 +2900,23 @@ async function v9_borrarPedidoActual() {
     haptic();
     if (!currentLectorProv) return;
 
-    // Si es un pedido ya enviado, SOLO limpia checks locales y oculta la lista en Lector (NUNCA borra el historial)
+    // Si es un pedido ya enviado, SOLO limpia checks locales y oculta la lista en este móvil (NUNCA borra el historial)
     if (v9_currentData && v9_currentData._sourceType === 'pedido') {
-        if (!confirm(`¿Limpiar tachados y cerrar la lista de ${currentLectorProv} en el Lector?\n\nEl pedido enviado se conservará intacto en el historial.`)) return;
+        if (!confirm(`Ocultar de este móvil el pedido enviado de ${currentLectorProv} y limpiar tachados?\n\nEl pedido enviado se conservará intacto en el historial.`)) return;
         try {
             if (v9_currentData._sourceId) {
                 localStorage.removeItem(v9_getChecksKey(v9_currentData._sourceId));
                 v9_dismissOrder(v9_currentData._sourceId);
             }
             v9_checkedIds.clear();
-            showToast("✅ Lista cerrada en Lector (historial intacto)", "info");
+            showToast("✅ Ocultado de este móvil (historial intacto)", "info");
             v9_volverInicio();
             v9_cargarProveedoresResumen();
         } catch (e) { alert("Error: " + e.message); }
         return;
     }
 
-    if (!confirm(`⚠️ ¿CONFIRMAS QUE HA LLEGADO LA MERCANCÍA?\n\nEsto borrará la lista de ${currentLectorProv} para todos.`)) return;
+    if (!confirm(`⚠️ ¿Vaciar borrador compartido de ${currentLectorProv}?\n\nEsto borrará la lista para todos los usuarios.`)) return;
     try {
         await db.collection("borradores").doc(currentLectorProv).delete();
         try { localStorage.removeItem(v9_getChecksKey(`borrador_${currentLectorProv}`)); } catch (e) { }
@@ -3173,3 +3291,5 @@ window.v8_entrarModoLector = v8_entrarModoLector;
 window.v9_salirModoLector = v9_salirModoLector;
 window.v8_cambiarModoEntrada = v8_cambiarModoEntrada;
 window.v8_setInventory = v8_setInventory;
+window.v8_setBlindStock = v8_setBlindStock;
+window.v8_stepBlindStock = v8_stepBlindStock;
