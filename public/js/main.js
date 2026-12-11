@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.2';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.2';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.2';
-import { db, auth } from './modules/firebase-init.js?v=13.4.2';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.2';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.2';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.2';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.3';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.3';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.3';
+import { db, auth } from './modules/firebase-init.js?v=13.4.3';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.3';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.3';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.3';
 
 
 
@@ -2451,22 +2451,44 @@ function v9_getChecksKey(sourceId) {
     return `lector_checks_${sourceId || currentLectorProv || 'default'}`;
 }
 
-function v9_loadCheckedIds(sourceId) {
+function v9_getFechaDiaActual() {
+    return new Date().toISOString().slice(0, 10);
+}
+
+function v9_getProdCheckKey(prov, fechaDia, prodId) {
+    return `lector_check_${prov}_${fechaDia}_${prodId}`;
+}
+
+function v9_loadCheckedIdsForItems(prov, fechaDia, prodIds, legacySourceId = null) {
     v9_checkedIds.clear();
-    if (!sourceId) return;
+    if (!prov || !fechaDia) return;
     try {
-        const raw = localStorage.getItem(v9_getChecksKey(sourceId));
-        if (raw) {
-            const arr = JSON.parse(raw);
-            if (Array.isArray(arr)) arr.forEach(id => v9_checkedIds.add(id));
+        if (legacySourceId) {
+            const raw = localStorage.getItem(v9_getChecksKey(legacySourceId));
+            if (raw) {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr)) arr.forEach(id => v9_checkedIds.add(id));
+            }
         }
+        (prodIds || []).forEach(pid => {
+            if (localStorage.getItem(v9_getProdCheckKey(prov, fechaDia, pid)) === '1') {
+                v9_checkedIds.add(pid);
+            }
+        });
     } catch (e) { }
 }
 
-function v9_saveCheckedIds(sourceId) {
-    if (!sourceId) return;
+function v9_clearChecksForProviderDay(prov, fechaDia, prodIds = []) {
+    if (!prov || !fechaDia) return;
     try {
-        localStorage.setItem(v9_getChecksKey(sourceId), JSON.stringify([...v9_checkedIds]));
+        const prefix = `lector_check_${prov}_${fechaDia}_`;
+        const toRemove = new Set();
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(prefix)) toRemove.add(k);
+        }
+        (prodIds || []).forEach(pid => toRemove.add(v9_getProdCheckKey(prov, fechaDia, pid)));
+        toRemove.forEach(k => localStorage.removeItem(k));
     } catch (e) { }
 }
 
@@ -2480,14 +2502,28 @@ function v9_getDismissedOrders() {
     }
 }
 
-function v9_dismissOrder(orderId) {
-    if (!orderId) return;
+function v9_dismissOrders(orderIds) {
+    const list = Array.isArray(orderIds) ? orderIds : [orderIds];
+    const valid = list.filter(Boolean);
+    if (valid.length === 0) return;
     try {
         const set = v9_getDismissedOrders();
-        set.add(orderId);
-        const arr = [...set].slice(-50);
+        valid.forEach(id => set.add(id));
+        const arr = [...set].slice(-100);
         localStorage.setItem('lector_dismissed_orders', JSON.stringify(arr));
     } catch (e) { }
+}
+
+function v9_formatHoraCorta(fechaField) {
+    try {
+        let dt = null;
+        if (fechaField && typeof fechaField.toDate === 'function') dt = fechaField.toDate();
+        else if (fechaField) dt = new Date(fechaField);
+        if (dt && !isNaN(dt.getTime())) {
+            return dt.toLocaleTimeString("es-ES", { hour: '2-digit', minute: '2-digit' });
+        }
+    } catch (e) { }
+    return '';
 }
 
 function v9_formatFechaCorta(fechaField, fechaCortaStr) {
@@ -2621,7 +2657,8 @@ async function v9_cargarProveedoresResumen() {
             }
         }
 
-        // 2. Todos los pedidos confirmados en las últimas 48h (sin ocultarse entre sí ni ser tapados por borradores)
+        // 2. Agrupar virtualmente por proveedor TODOS los pedidos confirmados de las últimas 48h (sin alterar Firestore)
+        const groupedConfirmed = {};
         for (const pDoc of snapPedidos.docs) {
             const d = pDoc.data() || {};
             if (d.estado === 'borrado') continue;
@@ -2637,20 +2674,73 @@ async function v9_cargarProveedoresResumen() {
             if (activePids.length === 0) continue;
 
             if (await v9_userCanSeeItems(prov, activePids)) {
-                const key = `pedido::${pDoc.id}`;
-                const fechaFmt = v9_formatFechaCorta(d.fecha, d.fecha_corta);
-                const autorPed = d.usuario ? ` (${d.usuario})` : '';
-                v9_providerSources[key] = {
-                    key,
-                    proveedor: prov,
-                    sourceType: 'pedido',
-                    sourceId: pDoc.id,
-                    sourceLabel: `Confirmado${fechaFmt ? ' · ' + fechaFmt : ''}${autorPed}`,
+                if (!groupedConfirmed[prov]) groupedConfirmed[prov] = [];
+                groupedConfirmed[prov].push({
+                    id: pDoc.id,
                     fechaMs,
-                    count: activePids.length,
-                    data: d
-                };
+                    fecha: d.fecha,
+                    fecha_corta: d.fecha_corta,
+                    horaTxt: v9_formatHoraCorta(d.fecha),
+                    usuario: d.usuario ? String(d.usuario).trim() : '',
+                    items,
+                    notas: d.notas || {}
+                });
             }
+        }
+
+        const fechaDiaHoy = v9_getFechaDiaActual();
+        for (const [prov, orders] of Object.entries(groupedConfirmed)) {
+            // Orden cronológico ascendente para mostrar (12:38 Amina + 14:58 Roberto)
+            orders.sort((a, b) => (a.fechaMs || 0) - (b.fechaMs || 0));
+
+            const mergedItems = {};
+            const mergedNotas = {};
+            const itemBreakdown = {};
+
+            orders.forEach(ord => {
+                for (const [pid, rawQty] of Object.entries(ord.items || {})) {
+                    const q = parseFloat(rawQty);
+                    if (isNaN(q) || q <= 0) continue;
+                    mergedItems[pid] = parseFloat(((mergedItems[pid] || 0) + q).toFixed(2));
+                    if (!itemBreakdown[pid]) itemBreakdown[pid] = [];
+                    itemBreakdown[pid].push(q);
+                }
+                for (const [pid, noteTxt] of Object.entries(ord.notas || {})) {
+                    const cleanN = String(noteTxt || '').trim();
+                    if (!cleanN) continue;
+                    if (!mergedNotas[pid]) mergedNotas[pid] = cleanN;
+                    else if (!mergedNotas[pid].includes(cleanN)) mergedNotas[pid] += ` / ${cleanN}`;
+                }
+            });
+
+            let sourceLabel = '';
+            if (orders.length === 1) {
+                const o = orders[0];
+                const fechaFmt = v9_formatFechaCorta(o.fecha, o.fecha_corta);
+                const autorPed = o.usuario ? ` (${o.usuario})` : '';
+                sourceLabel = `Confirmado${fechaFmt ? ' · ' + fechaFmt : ''}${autorPed}`;
+            } else {
+                const parts = orders.map(o => `${o.horaTxt || o.fecha_corta || ''} ${o.usuario || ''}`.trim());
+                sourceLabel = `Confirmado · ${orders.length} pedidos (${parts.join(' + ')})`;
+            }
+
+            const key = `pedido::${prov}`;
+            v9_providerSources[key] = {
+                key,
+                proveedor: prov,
+                sourceType: 'pedido',
+                sourceId: orders.length === 1 ? orders[0].id : `grupo_${prov}_${fechaDiaHoy}`,
+                orderIds: orders.map(o => o.id),
+                fechaDia: fechaDiaHoy,
+                sourceLabel,
+                fechaMs: orders[orders.length - 1].fechaMs || 0,
+                count: Object.keys(mergedItems).length,
+                data: {
+                    items: mergedItems,
+                    notas: mergedNotas,
+                    _itemBreakdown: itemBreakdown
+                }
+            };
         }
 
         cont.innerHTML = "";
@@ -2659,9 +2749,8 @@ async function v9_cargarProveedoresResumen() {
             const sb = v9_providerSources[b];
             const cmpProv = sa.proveedor.localeCompare(sb.proveedor);
             if (cmpProv !== 0) return cmpProv;
-            // Dentro del mismo proveedor: primero Confirmado ('pedido') del más reciente al más antiguo, luego En curso ('borrador')
+            // Dentro del mismo proveedor: primero Confirmado ('pedido'), luego En curso ('borrador')
             if (sa.sourceType !== sb.sourceType) return sa.sourceType === 'pedido' ? -1 : 1;
-            if (sa.sourceType === 'pedido') return (sb.fechaMs || 0) - (sa.fechaMs || 0);
             return 0;
         });
 
@@ -2713,9 +2802,13 @@ function v9_borrarBorradorDirecto(sourceKeyOrProv) {
     const provName = src ? src.proveedor : sourceKeyOrProv;
 
     if (src && src.sourceType === 'pedido') {
-        if (!confirm(`Ocultar de este móvil el pedido confirmado de ${provName} y limpiar los tachados?\n\nEl historial en Firestore no se modificará.`)) return;
+        const orderIds = (src.orderIds && src.orderIds.length > 0) ? src.orderIds : [src.sourceId];
+        const msgCount = orderIds.length > 1 ? `los ${orderIds.length} pedidos confirmados` : `el pedido confirmado`;
+        if (!confirm(`Ocultar de este móvil ${msgCount} de ${provName} y limpiar los tachados?\n\nEl historial en Firestore no se modificará.`)) return;
+        const fechaDia = src.fechaDia || v9_getFechaDiaActual();
+        v9_clearChecksForProviderDay(provName, fechaDia, Object.keys(src.data?.items || {}));
         try { localStorage.removeItem(v9_getChecksKey(src.sourceId)); } catch (e) { }
-        v9_dismissOrder(src.sourceId);
+        v9_dismissOrders(orderIds);
         showToast("✅ Ocultado de este móvil (historial intacto)", "info");
         v9_cargarProveedoresResumen();
         return;
@@ -2725,6 +2818,7 @@ function v9_borrarBorradorDirecto(sourceKeyOrProv) {
 
     db.collection("borradores").doc(provName).delete()
         .then(() => {
+            v9_clearChecksForProviderDay(`borrador_${provName}`, v9_getFechaDiaActual(), Object.keys(src?.data?.items || {}));
             try { localStorage.removeItem(v9_getChecksKey(`borrador_${provName}`)); } catch (e) { }
             v9_cargarProveedoresResumen();
         })
@@ -2816,7 +2910,11 @@ async function v9_abrirProveedorResumen(sourceKeyOrProv) {
             ...sourceData,
             _sourceType: sourceType,
             _sourceId: sourceId,
+            _orderIds: (cachedSrc && cachedSrc.orderIds) ? cachedSrc.orderIds : (sourceType === 'pedido' ? [sourceId] : []),
+            _fechaDia: (cachedSrc && cachedSrc.fechaDia) ? cachedSrc.fechaDia : v9_getFechaDiaActual(),
+            _checkScope: sourceType === 'pedido' ? provName : `borrador_${provName}`,
             _sourceLabel: sourceLabel,
+            _itemBreakdown: (sourceData && sourceData._itemBreakdown) ? sourceData._itemBreakdown : {},
             catalogoNombres: {},
             catalogoCategorias: {},
             catalogoUnidades: {},
@@ -2827,8 +2925,8 @@ async function v9_abrirProveedorResumen(sourceKeyOrProv) {
             catalogoProductos: {}
         };
 
-        // Restaurar tachados persistidos en localStorage para este pedido/borrador
-        v9_loadCheckedIds(sourceId);
+        // Restaurar tachados persistidos por proveedor, día y producto (estables si entra otro pedido)
+        v9_loadCheckedIdsForItems(v9_currentData._checkScope, v9_currentData._fechaDia, Object.keys(sourceData.items || {}), sourceId);
 
         try {
             const snapCat = await db.collection("proveedores").doc(provName).collection("productos").get();
@@ -2966,6 +3064,10 @@ function v9_renderListaLector() {
         const ivaVal = parseFloat(ivas[item.id]) || 0;
         const pBulto = v8_getPrecioBulto(prodObj);
         const unitDisplayLector = v8_formatearUnidadDisplay(prodObj.unidad, prodObj.formatoEnvase);
+        const breakdownArr = v9_currentData._itemBreakdown ? v9_currentData._itemBreakdown[item.id] : null;
+        const breakdownBadgeHtml = (Array.isArray(breakdownArr) && breakdownArr.length > 1)
+            ? `<span style="display:inline-block; font-size:11px; font-weight:700; color:#92400E; background:#FEF3C7; padding:1px 6px; border-radius:99px; margin-left:6px; vertical-align:middle;" title="Suma de varios pedidos confirmados">${escapeHtml(breakdownArr.join(' + '))}</span>`
+            : '';
 
         const subParts = [];
         if (unitDisplayLector) subParts.push(escapeHtml(unitDisplayLector));
@@ -2974,8 +3076,8 @@ function v9_renderListaLector() {
             subParts.push(`<strong style="color:var(--success-text, #15803d);">${pFinal}€</strong>`);
         }
         const finalPriceHtml = subParts.length > 0
-            ? `<div class="v9-prod-price-final" style="color:var(--text-secondary, #475569); font-size:12px; font-weight:500; margin-top:2px;">${subParts.join(' · ')}</div>`
-            : "";
+            ? `<div class="v9-prod-price-final" style="color:var(--text-secondary, #475569); font-size:12px; font-weight:500; margin-top:2px;">${subParts.join(' · ')}${breakdownBadgeHtml}</div>`
+            : (breakdownBadgeHtml ? `<div style="margin-top:2px;">${breakdownBadgeHtml}</div>` : "");
 
         // --- CORRECCIÓN: Buscamos el nombre real en la lista global ---
         const prodReal = productosMap[item.id] || allProducts.find(p => p.id === item.id);
@@ -3019,10 +3121,15 @@ window.v9_toggleCat = function(cid) {
 
 function v9_toggleCheck(id) {
     haptic();
-    if (v9_checkedIds.has(id)) v9_checkedIds.delete(id);
-    else v9_checkedIds.add(id);
-    if (v9_currentData && v9_currentData._sourceId) {
-        v9_saveCheckedIds(v9_currentData._sourceId);
+    const isNowChecked = !v9_checkedIds.has(id);
+    if (isNowChecked) v9_checkedIds.add(id);
+    else v9_checkedIds.delete(id);
+    if (v9_currentData && v9_currentData._checkScope && v9_currentData._fechaDia) {
+        try {
+            const key = v9_getProdCheckKey(v9_currentData._checkScope, v9_currentData._fechaDia, id);
+            if (isNowChecked) localStorage.setItem(key, '1');
+            else localStorage.removeItem(key);
+        } catch (e) { }
     }
     v9_renderListaLector();
 }
@@ -3031,14 +3138,19 @@ async function v9_borrarPedidoActual() {
     haptic();
     if (!currentLectorProv) return;
 
-    // Si es un pedido ya enviado, SOLO limpia checks locales y oculta la lista en este móvil (NUNCA borra el historial)
+    // Si es un pedido o grupo confirmado, SOLO limpia checks locales y oculta todos los orderIds en este móvil (NUNCA borra el historial)
     if (v9_currentData && v9_currentData._sourceType === 'pedido') {
-        if (!confirm(`Ocultar de este móvil el pedido enviado de ${currentLectorProv} y limpiar tachados?\n\nEl pedido enviado se conservará intacto en el historial.`)) return;
+        const orderIds = (v9_currentData._orderIds && v9_currentData._orderIds.length > 0)
+            ? v9_currentData._orderIds
+            : (v9_currentData._sourceId ? [v9_currentData._sourceId] : []);
+        const msgCount = orderIds.length > 1 ? `los ${orderIds.length} pedidos confirmados` : `el pedido confirmado`;
+        if (!confirm(`Ocultar de este móvil ${msgCount} de ${currentLectorProv} y limpiar tachados?\n\nEl historial en Firestore se conservará intacto.`)) return;
         try {
+            v9_clearChecksForProviderDay(v9_currentData._checkScope || currentLectorProv, v9_currentData._fechaDia || v9_getFechaDiaActual(), Object.keys(v9_currentData.items || {}));
             if (v9_currentData._sourceId) {
                 localStorage.removeItem(v9_getChecksKey(v9_currentData._sourceId));
-                v9_dismissOrder(v9_currentData._sourceId);
             }
+            v9_dismissOrders(orderIds);
             v9_checkedIds.clear();
             showToast("✅ Ocultado de este móvil (historial intacto)", "info");
             v9_volverInicio();
@@ -3047,9 +3159,10 @@ async function v9_borrarPedidoActual() {
         return;
     }
 
-    if (!confirm(`⚠️ ¿Vaciar borrador compartido de ${currentLectorProv}?\n\nEsto borrará la lista para todos los usuarios.`)) return;
+    if (!confirm(`⚠️ ¿Vaciar lista en curso compartida de ${currentLectorProv}?\n\nEsto borrará la lista para todos los usuarios.`)) return;
     try {
         await db.collection("borradores").doc(currentLectorProv).delete();
+        v9_clearChecksForProviderDay(`borrador_${currentLectorProv}`, v9_currentData._fechaDia || v9_getFechaDiaActual(), Object.keys(v9_currentData.items || {}));
         try { localStorage.removeItem(v9_getChecksKey(`borrador_${currentLectorProv}`)); } catch (e) { }
         v9_checkedIds.clear();
         v9_volverInicio();
