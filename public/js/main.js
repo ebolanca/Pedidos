@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.3.2';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.3.2';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.3.2';
-import { db, auth } from './modules/firebase-init.js?v=13.3.2';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.3.2';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.3.2';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.3.2';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.0';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.0';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.0';
+import { db, auth } from './modules/firebase-init.js?v=13.4.0';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.0';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.0';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.0';
 
 
 
@@ -951,7 +951,7 @@ function v8_abrirHojaEnvio() {
         return;
     }
     const titleEl = document.getElementById('sendSheetTitle');
-    if (titleEl) titleEl.innerText = `Confirmar pedido · ${currentProv}`;
+    if (titleEl) titleEl.innerText = `Confirmar lista · ${currentProv}`;
 
     const summaryEl = document.getElementById('sendSheetSummary');
     if (summaryEl) {
@@ -968,6 +968,22 @@ function v8_abrirHojaEnvio() {
     }
     v8_abrirSheet('sendSheet');
 }
+
+function v8_copiarListaActual() {
+    haptic('light');
+    if (Object.keys(cart).length === 0) {
+        showToast("⚠️ La lista está vacía", "warning");
+        return;
+    }
+    const texto = v8_generarTextoResumen();
+    navigator.clipboard.writeText(texto).then(() => {
+        showToast("📋 Texto copiado al portapapeles", "success");
+        v8_cerrarSheet('sendSheet');
+    }).catch(() => {
+        showToast("No se pudo copiar automáticamente", "error");
+    });
+}
+window.v8_copiarListaActual = v8_copiarListaActual;
 
 async function v8_confirmarEnvio(canal) {
     const btns = ['btnSendSaveOnly', 'btnSendWhatsapp', 'btnSendEmail']
@@ -2140,7 +2156,7 @@ function guardarPedidoFinal() {
         if (btn) {
             btn.innerHTML = '<span>¡Guardado!</span>';
             setTimeout(() => {
-                btn.innerHTML = origHtml || '<span>Enviar pedido</span><span class="material-icons-round" style="font-size:18px;">send</span>';
+                btn.innerHTML = origHtml || '<span>Confirmar lista</span><span class="material-icons-round" style="font-size:18px;">check_circle</span>';
                 btn.disabled = Object.keys(cart).length === 0;
             }, 1800);
         }
@@ -2579,7 +2595,7 @@ async function v9_cargarProveedoresResumen() {
             }
         });
 
-        // 1. Borradores activos (con artículos > 0)
+        // 1. Borradores activos (lista en curso con artículos > 0)
         for (const doc of snapBorradores.docs) {
             if (!lectorProvsSet.has(doc.id)) continue;
             const data = doc.data() || {};
@@ -2588,23 +2604,28 @@ async function v9_cargarProveedoresResumen() {
             if (activePids.length === 0) continue;
 
             if (await v9_userCanSeeItems(doc.id, activePids)) {
-                v9_providerSources[doc.id] = {
+                const key = `borrador::${doc.id}`;
+                const autor = data.user ? String(data.user).trim() : '';
+                v9_providerSources[key] = {
+                    key,
+                    proveedor: doc.id,
                     sourceType: 'borrador',
                     sourceId: `borrador_${doc.id}`,
-                    sourceLabel: 'Borrador sin enviar',
+                    sourceLabel: autor ? `En curso (${autor})` : 'En curso',
                     count: activePids.length,
                     data
                 };
             }
         }
 
-        // 2. Último pedido enviado en las últimas 48h (sin índice compuesto)
+        // 2. Último pedido confirmado en las últimas 48h por proveedor (SIN ser tapado por borradores)
+        const seenConfirmedProv = new Set();
         for (const pDoc of snapPedidos.docs) {
             const d = pDoc.data() || {};
             if (d.estado === 'borrado') continue;
             const prov = d.proveedor;
             if (!prov || !lectorProvsSet.has(prov)) continue;
-            if (v9_providerSources[prov]) continue; // Ya tiene borrador activo o un pedido más reciente
+            if (seenConfirmedProv.has(prov)) continue;
             if (dismissedOrders.has(pDoc.id)) continue;
 
             const fechaMs = v9_getFechaMs(d);
@@ -2615,11 +2636,15 @@ async function v9_cargarProveedoresResumen() {
             if (activePids.length === 0) continue;
 
             if (await v9_userCanSeeItems(prov, activePids)) {
+                seenConfirmedProv.add(prov);
+                const key = `pedido::${pDoc.id}`;
                 const fechaFmt = v9_formatFechaCorta(d.fecha, d.fecha_corta);
-                v9_providerSources[prov] = {
+                v9_providerSources[key] = {
+                    key,
+                    proveedor: prov,
                     sourceType: 'pedido',
                     sourceId: pDoc.id,
-                    sourceLabel: `Pedido enviado${fechaFmt ? ' · ' + fechaFmt : ''}`,
+                    sourceLabel: `Confirmado${fechaFmt ? ' · ' + fechaFmt : ''}`,
                     count: activePids.length,
                     data: d
                 };
@@ -2627,31 +2652,40 @@ async function v9_cargarProveedoresResumen() {
         }
 
         cont.innerHTML = "";
-        const sorted = Object.keys(v9_providerSources).sort();
+        const sortedKeys = Object.keys(v9_providerSources).sort((a, b) => {
+            const sa = v9_providerSources[a];
+            const sb = v9_providerSources[b];
+            const cmpProv = sa.proveedor.localeCompare(sb.proveedor);
+            if (cmpProv !== 0) return cmpProv;
+            // Dentro del mismo proveedor: primero Confirmado ('pedido'), luego En curso ('borrador')
+            if (sa.sourceType !== sb.sourceType) return sa.sourceType === 'pedido' ? -1 : 1;
+            return 0;
+        });
 
-        if (sorted.length === 0) {
-            cont.innerHTML = "<div style='text-align:center;padding:24px;color:var(--text-muted)'>No hay listas activas ni pedidos enviados en las últimas 48 h.</div>";
+        if (sortedKeys.length === 0) {
+            cont.innerHTML = "<div style='text-align:center;padding:24px;color:var(--text-muted)'>No hay listas activas ni pedidos confirmados en las últimas 48 h.</div>";
             return;
         }
 
-        sorted.forEach(p => {
-            const src = v9_providerSources[p];
+        sortedKeys.forEach(key => {
+            const src = v9_providerSources[key];
             const div = document.createElement("div");
             div.className = "v9-card";
 
+            const safeKeyAttr = key.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             const delTitle = src.sourceType === 'pedido'
                 ? 'Ocultar lista del Lector (conserva historial)'
-                : 'Borrar borrador actual';
+                : 'Vaciar lista en curso';
             const badgeColor = src.sourceType === 'pedido' ? 'var(--success-text)' : 'var(--accent-text)';
             const badgeBg = src.sourceType === 'pedido' ? 'var(--success-soft)' : 'var(--accent-soft)';
 
-            const btnDel = `<div onclick="event.stopPropagation(); v9_borrarBorradorDirecto('${p}')" title="${delTitle}" style="background:#FEF2F2; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#DC2626; cursor:pointer"><span class="material-icons-round" style="font-size:20px">delete</span></div>`;
+            const btnDel = `<div onclick="event.stopPropagation(); v9_borrarBorradorDirecto('${safeKeyAttr}')" title="${delTitle}" style="background:#FEF2F2; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#DC2626; cursor:pointer"><span class="material-icons-round" style="font-size:20px">delete</span></div>`;
 
-            div.setAttribute("onclick", `v9_abrirProveedorResumen('${p}')`);
+            div.setAttribute("onclick", `v9_abrirProveedorResumen('${safeKeyAttr}')`);
 
             div.innerHTML = `
                <div style="display:flex; flex-direction:column; gap:4px; min-width:0;">
-                   <div style="font-weight:700; font-size:16px; color:var(--text-primary);">${escapeHtml(p)}</div>
+                   <div style="font-weight:700; font-size:16px; color:var(--text-primary);">${escapeHtml(src.proveedor)}</div>
                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                        <span style="font-size:11px; font-weight:600; color:${badgeColor}; background:${badgeBg}; padding:2px 8px; border-radius:99px;">${escapeHtml(src.sourceLabel)}</span>
                        <span style="font-size:12px; color:var(--text-muted);">${src.count} arts.</span>
@@ -2670,12 +2704,13 @@ async function v9_cargarProveedoresResumen() {
     }
 }
 
-function v9_borrarBorradorDirecto(provName) {
+function v9_borrarBorradorDirecto(sourceKeyOrProv) {
     haptic();
-    const src = v9_providerSources[provName];
+    const src = v9_providerSources[sourceKeyOrProv];
+    const provName = src ? src.proveedor : sourceKeyOrProv;
 
     if (src && src.sourceType === 'pedido') {
-        if (!confirm(`Ocultar de este móvil el pedido enviado de ${provName} y limpiar los tachados?\n\nEl historial en Firestore no se modificará.`)) return;
+        if (!confirm(`Ocultar de este móvil el pedido confirmado de ${provName} y limpiar los tachados?\n\nEl historial en Firestore no se modificará.`)) return;
         try { localStorage.removeItem(v9_getChecksKey(src.sourceId)); } catch (e) { }
         v9_dismissOrder(src.sourceId);
         showToast("✅ Ocultado de este móvil (historial intacto)", "info");
@@ -2683,7 +2718,7 @@ function v9_borrarBorradorDirecto(provName) {
         return;
     }
 
-    if (!confirm(`⚠️ ¿Vaciar borrador compartido de ${provName}?\n\nDesaparecerá para todos los usuarios.`)) return;
+    if (!confirm(`⚠️ ¿Vaciar lista en curso compartida de ${provName}?\n\nDesaparecerá para todos los usuarios.`)) return;
 
     db.collection("borradores").doc(provName).delete()
         .then(() => {
@@ -2696,7 +2731,9 @@ function v9_borrarBorradorDirecto(provName) {
         });
 }
 
-async function v9_abrirProveedorResumen(provName) {
+async function v9_abrirProveedorResumen(sourceKeyOrProv) {
+    const cachedSrc = v9_providerSources[sourceKeyOrProv] || null;
+    const provName = cachedSrc ? cachedSrc.proveedor : sourceKeyOrProv;
     currentLectorProv = provName;
     document.getElementById("v9-view-provs").classList.add("hidden");
     document.getElementById("v9-view-prods").classList.remove("hidden");
@@ -2716,29 +2753,39 @@ async function v9_abrirProveedorResumen(provName) {
         let sourceLabel = '';
         let sourceData = null;
 
-        // 1. Comprobar borrador activo
-        const bDoc = await db.collection("borradores").doc(provName).get();
-        if (bDoc.exists) {
-            const bd = bDoc.data() || {};
+        if (cachedSrc && cachedSrc.sourceType === 'pedido') {
+            // Abrir exactamente este pedido confirmado
+            sourceType = 'pedido';
+            sourceId = cachedSrc.sourceId;
+            sourceLabel = cachedSrc.sourceLabel;
+            sourceData = cachedSrc.data;
+        } else if (cachedSrc && cachedSrc.sourceType === 'borrador') {
+            // Refrescar el borrador en vivo desde Firestore
+            const bDoc = await db.collection("borradores").doc(provName).get();
+            const bd = bDoc.exists ? (bDoc.data() || {}) : (cachedSrc.data || {});
             const bItems = bd.items || {};
-            const hasActive = Object.keys(bItems).some(k => parseFloat(bItems[k]) > 0);
-            if (hasActive) {
+            if (Object.keys(bItems).some(k => parseFloat(bItems[k]) > 0)) {
                 sourceType = 'borrador';
                 sourceId = `borrador_${provName}`;
-                sourceLabel = 'Borrador sin enviar';
+                const autor = bd.user ? String(bd.user).trim() : '';
+                sourceLabel = autor ? `En curso (${autor})` : 'En curso';
                 sourceData = bd;
             }
-        }
-
-        // 2. Si el borrador está vacío, cargar último pedido enviado del proveedor
-        if (!sourceData) {
-            const cached = v9_providerSources[provName];
-            if (cached && cached.sourceType === 'pedido' && cached.data) {
-                sourceType = 'pedido';
-                sourceId = cached.sourceId;
-                sourceLabel = cached.sourceLabel;
-                sourceData = cached.data;
-            } else {
+        } else {
+            // Fallback por nombre de proveedor directo
+            const bDoc = await db.collection("borradores").doc(provName).get();
+            if (bDoc.exists) {
+                const bd = bDoc.data() || {};
+                const bItems = bd.items || {};
+                if (Object.keys(bItems).some(k => parseFloat(bItems[k]) > 0)) {
+                    sourceType = 'borrador';
+                    sourceId = `borrador_${provName}`;
+                    const autor = bd.user ? String(bd.user).trim() : '';
+                    sourceLabel = autor ? `En curso (${autor})` : 'En curso';
+                    sourceData = bd;
+                }
+            }
+            if (!sourceData) {
                 const pedSnap = await db.collection("pedidos").orderBy("fecha", "desc").limit(40).get();
                 for (const pDoc of pedSnap.docs) {
                     const pd = pDoc.data() || {};
@@ -2748,7 +2795,7 @@ async function v9_abrirProveedorResumen(provName) {
                             sourceType = 'pedido';
                             sourceId = pDoc.id;
                             const fechaFmt = v9_formatFechaCorta(pd.fecha, pd.fecha_corta);
-                            sourceLabel = `Pedido enviado${fechaFmt ? ' · ' + fechaFmt : ''}`;
+                            sourceLabel = `Confirmado${fechaFmt ? ' · ' + fechaFmt : ''}`;
                             sourceData = pd;
                             break;
                         }
