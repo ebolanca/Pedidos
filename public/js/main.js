@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.3.0';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.3.0';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.3.0';
-import { db, auth } from './modules/firebase-init.js?v=13.3.0';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.3.0';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.3.0';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.3.0';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.3.1';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.3.1';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.3.1';
+import { db, auth } from './modules/firebase-init.js?v=13.3.1';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.3.1';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.3.1';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.3.1';
 
 
 
@@ -720,6 +720,11 @@ function v8_getStockObjetivo(id) {
         const obj = (parseFloat(grLinea.existencias) || 0) + (parseFloat(grLinea.cantidad) || 0);
         if (obj > 0) return obj;
     }
+    const ins = agoraInsights ? agoraInsights[id] : null;
+    if (ins && ins.tipo === 'agora' && !ins.sinFactorEnvase) {
+        const refAgora = Math.max(parseFloat(ins.idealEnvases) || 0, Math.ceil(parseFloat(ins.qty7dEnv) || 0));
+        if (refAgora > 0) return refAgora;
+    }
     if (idealStocks[id] !== undefined && parseFloat(idealStocks[id]) > 0) {
         return parseFloat(idealStocks[id]);
     }
@@ -1407,7 +1412,9 @@ function v8_renderTabla() {
                             </div>
                             <div class="dl-blind-need ${needActiveClass}" id="blind_need_${p.id}">
                                 <span style="font-size:9px; font-weight:700; opacity:0.8;">PEDIR</span>
-                                <span style="font-size:15px; font-weight:800;">${hasBlind ? qtyNum : '—'}</span>
+                                ${hasBlind
+                                    ? `<input type="number" inputmode="decimal" min="0" value="${qtyNum}" onfocus="this.select()" onchange="v8_setQty('${p.id}', this.value)" aria-label="Ajustar cantidad a pedir" style="width:40px; border:none; background:transparent; text-align:center; font-size:15px; font-weight:800; color:inherit; outline:none; padding:0;">`
+                                    : `<span style="font-size:15px; font-weight:800;">—</span>`}
                             </div>
                         </div>
                     </div>
