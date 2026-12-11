@@ -1504,55 +1504,6 @@ body.offline { padding-top: 36px; }
 .btn-holiday-confirm.open { background: var(--success); color: #FFFFFF; }
 .btn-holiday-confirm.close { background: var(--danger); color: #FFFFFF; }
 
-/* === FOOTER ASISTENTE IA (ESTILO CLARO SUTIL) === */
-.v8-assistant-footer-container {
-  padding: 16px 0 8px;
-  display: flex;
-  justify-content: center;
-}
-
-.btn-assistant-footer {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  background: var(--bg-card);
-  color: var(--text-primary);
-  border: 1px solid var(--border-default);
-  padding: 10px 14px;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xs);
-  cursor: pointer;
-  text-align: left;
-}
-
-.assistant-footer-avatar {
-  position: relative;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  overflow: hidden;
-  flex-shrink: 0;
-  border: 1.5px solid var(--accent);
-}
-
-.assistant-footer-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.assistant-footer-status {
-  position: absolute;
-  bottom: 1px;
-  right: 1px;
-  width: 8px;
-  height: 8px;
-  background: var(--success);
-  border: 1.5px solid #FFFFFF;
-  border-radius: 50%;
-}
-
-.assistant-footer-info { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
-.assistant-footer-title { font-size: 13px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.assistant-footer-subtitle { font-size: 11px; color: var(--text-muted); }
-.assistant-footer-arrow { color: var(--accent); font-size: 20px; }
-
 /* === TOAST === */
 .toast-container {
   position: fixed;

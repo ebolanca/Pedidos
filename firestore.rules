@@ -85,8 +85,7 @@ service cloud.firestore {
     }
 
     match /asistente_pedidos_logs/{logId} {
-      allow create: if isSignedIn();
-      allow read, update, delete: if isAdmin();
+      allow read, write: if false;
     }
 
     match /system/{docId} {

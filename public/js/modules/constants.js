@@ -3,7 +3,7 @@
 // Variables de configuración global
 
 // Versión del cliente (Actualizar en cada despliegue)
-export const CURRENT_CLIENT_VERSION = "13.0.0";
+export const CURRENT_CLIENT_VERSION = "13.0.1";
 
 // Constantes de UI
 export const UI_CONSTANTS = {

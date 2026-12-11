@@ -3,14 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.0.0';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.0.0';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.0.0';
-import { db, auth } from './modules/firebase-init.js?v=13.0.0';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.0.0';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.0.0';
-import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=13.0.0';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.0.0';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.0.1';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.0.1';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.0.1';
+import { db, auth } from './modules/firebase-init.js?v=13.0.1';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.0.1';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.0.1';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.0.1';
 
 
 
@@ -194,13 +193,6 @@ function iniciarApp() {
             initVersionWatcher();
 
             initV8_GestionMode();
-
-            // --- ASISTENTE VIRTUAL DE PEDIDOS ---
-            try {
-                initAssistant({ name: displayName, role: userRole });
-            } catch (errAssist) {
-                console.warn("Aviso iniciando asistente:", errAssist);
-            }
 
             // --- MANTENIMIENTO: Desactivado para conservar todo el histórico de pedidos ---
             // if (userRole === 'admin') {
@@ -412,8 +404,6 @@ function v8_renderDashResults(snap, dashList, isFallback = false) {
             </div>
         </div>`;
     });
-    const footHtml = typeof getAssistantFooterHtml === 'function' ? getAssistantFooterHtml() : '';
-    html += footHtml;
     dashList.innerHTML = html;
 }
 
@@ -2559,9 +2549,6 @@ function v9_renderListaLector() {
         html += `</div>`;
     }
 
-    const footHtml = typeof getAssistantFooterHtml === 'function' ? getAssistantFooterHtml() : '';
-    html += footHtml;
-
     document.getElementById("v9-prod-list").innerHTML = html;
 }
 
@@ -2930,7 +2917,6 @@ window.v9_abrirModalCompartir = v9_abrirModalCompartir;
 window.cerrarModalCompartirLector = cerrarModalCompartirLector;
 window.v9_actualizarTextoCompartirModal = v9_actualizarTextoCompartirModal;
 window.v9_enviarCompartirCanal = v9_enviarCompartirCanal;
-window.toggleAssistantModal = toggleAssistantModal;
 window.v9_toggleSortMode = v9_toggleSortMode;
 window.v9_borrarPedidoActual = v9_borrarPedidoActual;
 window.v8_eliminarPedidoHistorial = v8_eliminarPedidoHistorial;

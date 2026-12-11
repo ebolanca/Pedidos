@@ -1,6 +1,6 @@
 /* public/sw.js */
 // CAMBIA ESTE NOMBRE PARA FORZAR LA ACTUALIZACIÓN EN LOS MÓVILES
-const CACHE_NAME = 'rail-app-cache-v13.0.0';
+const CACHE_NAME = 'rail-app-cache-v13.0.1';
 
 const ASSETS_TO_CACHE = [
   './',
@@ -16,9 +16,7 @@ const ASSETS_TO_CACHE = [
   './js/modules/utils.js',
   './js/modules/maintenance.js',
   './js/modules/holiday_alerts.js',
-  './js/modules/assistant.js',
   './js/modules/agora_logic.js',
-  './img/ai-assistant.jpg',
   'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
   'https://fonts.googleapis.com/icon?family=Material+Icons+Round'
 ];
