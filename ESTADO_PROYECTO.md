@@ -2,7 +2,7 @@
 
 ## 1. Identidad y Entorno Exacto
 
-- **Estado:** Activo (`v13.4.1`)
+- **Estado:** Activo (`v13.4.2`)
 - **Última actualización:** 2026-12-11
 - **Propósito:** PWA de pedidos a proveedores y gestión de catálogo para Cafetería El Raíl, con interfaz **Daylight / Light-First**, Modo Lector dual (`48 h`), conteo ciego selectivo, panel Admin y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
 - **Stack:** HTML/CSS/JS Vanilla + PWA (`public/sw.js`) + Firebase (`hosting` → `public/`, `firestore.rules`) + scripts Node (`firebase-admin`, `ssh2`).
@@ -30,7 +30,7 @@
 | `.github/workflows/sync_prices_monday.yml` | Automatización semanal de sincronización de precios desde facturas. |
 | `firebase.json` | Configuración Hosting (`public/`) y cabeceras `no-cache, no-store, must-revalidate`. |
 | `firestore.rules` | Reglas Firestore de `pedidos-rail-app-2025-87f2c` con acceso `isGestionRail()`. |
-| `package.json` | Dependencias (`firebase-admin`, `ssh2`) y versión activa (`13.4.1`). |
+| `package.json` | Dependencias (`firebase-admin`, `ssh2`) y versión activa (`13.4.2`). |
 
 ## 3. Contratos de Datos y Dependencias Cruzadas
 
@@ -39,9 +39,9 @@
 | Firestore `proveedores` (`36` docs) | `public/admin.html` | `public/js/main.js`, `whatsapp-bot-horarios` | Campos operativos `diasPedido` y `avisarA` (en `22` proveedores). |
 | Firestore `productos` (`610` docs) | `public/admin.html`, migraciones | `public/js/main.js`, `agora_logic.js` | Campos `formatoEnvase`, `factorEnvase`, `conteoCiego` (`11` críticos), `precioPorUnidadBase` (`21` refs). |
 | Firestore `borradores/{prov}` | `public/js/main.js` | `public/js/main.js`, `whatsapp-bot-horarios` | Incluye `revisadoPorUsuario`; se vacía automáticamente al emitir el pedido. |
-| Firestore `pedidos` y `conteos_stock` | `public/js/main.js` | Modo Lector (`48 h`, tarjetas separadas Confirmado vs En curso), `GestionRail` (`isGestionRail()`) | ID único con hora (`YYYY-MM-DD_HHmmss_Prov_User_rnd`, siempre `create`); `lector_dismissed_orders`/`lector_checks_*` por ID; `conteos_stock` piloto ciego. |
+| Firestore `pedidos` y `conteos_stock` | `public/js/main.js` | Modo Lector (`48 h`, todos los pedidos confirmados + borrador en curso), `GestionRail` (`isGestionRail()`) | ID único con hora (`YYYY-MM-DD_HHmmss_Prov_User_rnd`, siempre `create`); `lector_dismissed_orders`/`lector_checks_*` por ID; `conteos_stock` piloto ciego. |
 | Firestore `sugerencias/*` (`31/31` docs) | `pedidos-agora-sync` (OMEN) | `public/js/modules/agora_logic.js` | Sugerencias en bultos reales calculadas desde consumo solo lectura de Ágora TPV. |
-| Firestore `system/config` | Scripts de despliegue | `public/js/main.js`, `public/js/admin.js` | Versión activa (`13.4.1`). Colección `asistente_pedidos_logs` cerrada. |
+| Firestore `system/config` | Scripts de despliegue | `public/js/main.js`, `public/js/admin.js` | Versión activa (`13.4.2`, comparación SemVer real en `initVersionWatcher`). Colección `asistente_pedidos_logs` cerrada. |
 
 ## 4. Comandos Operativos Validados
 
@@ -79,7 +79,7 @@ ssh omen "pm2 logs pedidos-agora-sync --lines 30 --nostream"
 
 ## 6. Estado Actual y Deuda Técnica Abierta
 
-- [x] `v13.4.1` y `firestore.rules` desplegadas en `pedidos-rail-app-2025-87f2c` (hotfix ID único en `pedidos` para `Personal` + bloqueo de `v8_actualizarPesoProducto` fuera de `admin`, Modo Lector sin ocultación mutua y cierre «Confirmar lista»); `main` limpio y sincronizado entre MSI y OMEN (`pedidos-agora-sync` online, `31/31` sugerencias válidas).
+- [x] `v13.4.2` y `firestore.rules` desplegadas en `pedidos-rail-app-2025-87f2c` (SemVer real en `initVersionWatcher`, Modo Lector muestra todos los confirmados `48 h` sin ocultarse entre sí, ID único en `pedidos` para `Personal`, cierre «Confirmar lista»); `main` limpio y sincronizado entre MSI y OMEN (`pedidos-agora-sync` online, `31/31` sugerencias válidas).
 - [ ] Revisar los primeros registros reales en `conteos_stock` tras el piloto de los `11` productos críticos con `conteoCiego: true`.
 - [ ] Conectar `Horarios/public-app/whatsapp-bot/pedidos_reminder.js` a `diasPedido`, `avisarA` y `revisadoPorUsuario`, y retirar la copia obsoleta `Pedidos/scripts/pedidos_reminder.js`.
 - [ ] Completar manualmente `formatoEnvase` en `admin.html` para productos activos del Grupo C.

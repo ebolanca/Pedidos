@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.1';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.1';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.1';
-import { db, auth } from './modules/firebase-init.js?v=13.4.1';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.1';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.1';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.1';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.2';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.2';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.2';
+import { db, auth } from './modules/firebase-init.js?v=13.4.2';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.2';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.2';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.2';
 
 
 
@@ -2621,14 +2621,12 @@ async function v9_cargarProveedoresResumen() {
             }
         }
 
-        // 2. Último pedido confirmado en las últimas 48h por proveedor (SIN ser tapado por borradores)
-        const seenConfirmedProv = new Set();
+        // 2. Todos los pedidos confirmados en las últimas 48h (sin ocultarse entre sí ni ser tapados por borradores)
         for (const pDoc of snapPedidos.docs) {
             const d = pDoc.data() || {};
             if (d.estado === 'borrado') continue;
             const prov = d.proveedor;
             if (!prov || !lectorProvsSet.has(prov)) continue;
-            if (seenConfirmedProv.has(prov)) continue;
             if (dismissedOrders.has(pDoc.id)) continue;
 
             const fechaMs = v9_getFechaMs(d);
@@ -2639,15 +2637,16 @@ async function v9_cargarProveedoresResumen() {
             if (activePids.length === 0) continue;
 
             if (await v9_userCanSeeItems(prov, activePids)) {
-                seenConfirmedProv.add(prov);
                 const key = `pedido::${pDoc.id}`;
                 const fechaFmt = v9_formatFechaCorta(d.fecha, d.fecha_corta);
+                const autorPed = d.usuario ? ` (${d.usuario})` : '';
                 v9_providerSources[key] = {
                     key,
                     proveedor: prov,
                     sourceType: 'pedido',
                     sourceId: pDoc.id,
-                    sourceLabel: `Confirmado${fechaFmt ? ' · ' + fechaFmt : ''}`,
+                    sourceLabel: `Confirmado${fechaFmt ? ' · ' + fechaFmt : ''}${autorPed}`,
+                    fechaMs,
                     count: activePids.length,
                     data: d
                 };
@@ -2660,8 +2659,9 @@ async function v9_cargarProveedoresResumen() {
             const sb = v9_providerSources[b];
             const cmpProv = sa.proveedor.localeCompare(sb.proveedor);
             if (cmpProv !== 0) return cmpProv;
-            // Dentro del mismo proveedor: primero Confirmado ('pedido'), luego En curso ('borrador')
+            // Dentro del mismo proveedor: primero Confirmado ('pedido') del más reciente al más antiguo, luego En curso ('borrador')
             if (sa.sourceType !== sb.sourceType) return sa.sourceType === 'pedido' ? -1 : 1;
+            if (sa.sourceType === 'pedido') return (sb.fechaMs || 0) - (sa.fechaMs || 0);
             return 0;
         });
 
@@ -3252,6 +3252,17 @@ function v9_volverInicio() {
 // ==========================================
 // 🛡️ VIGILANTE DE VERSIÓN (AUTO-UPDATE)
 // ==========================================
+function compareSemver(vA, vB) {
+    const a = String(vA || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+    const b = String(vB || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+    const len = Math.max(a.length, b.length, 3);
+    for (let i = 0; i < len; i++) {
+        const diff = (a[i] || 0) - (b[i] || 0);
+        if (diff !== 0) return diff;
+    }
+    return 0;
+}
+
 function initVersionWatcher() {
     db.collection("system").doc("config").onSnapshot((doc) => {
         if (doc.exists) {
@@ -3260,9 +3271,8 @@ function initVersionWatcher() {
             // Usamos la variable global correcta
             console.log(`📡 Verificando: App [${CURRENT_CLIENT_VERSION}] vs Server [${serverVersion}]`);
 
-            // SI LA VERSIÓN DEL SERVIDOR ES MAYOR -> EL CLIENTE ESTÁ OBSOLETO -> ACTUALIZAMOS
-            // (Evitamos bucles si el cliente es más nuevo que el servidor, p.ej. en desarrollo o si falla el script de sync)
-            if (serverVersion && parseFloat(serverVersion) > parseFloat(CURRENT_CLIENT_VERSION)) {
+            // SI LA VERSIÓN DEL SERVIDOR ES MAYOR (SemVer real) -> EL CLIENTE ESTÁ OBSOLETO -> ACTUALIZAMOS
+            if (serverVersion && compareSemver(serverVersion, CURRENT_CLIENT_VERSION) > 0) {
                 console.warn("⚠️ NUEVA VERSIÓN DISPONIBLE. ACTUALIZANDO...");
                 forceUpdate(serverVersion);
             } else if (serverVersion && serverVersion !== CURRENT_CLIENT_VERSION) {
