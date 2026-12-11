@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.0.2';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.0.2';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.0.2';
-import { db, auth } from './modules/firebase-init.js?v=13.0.2';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.0.2';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.0.2';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.0.2';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.0.3';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.0.3';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.0.3';
+import { db, auth } from './modules/firebase-init.js?v=13.0.3';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.0.3';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.0.3';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.0.3';
 
 
 
@@ -1769,7 +1769,7 @@ function v8_compartir(metodo, textoPrecalculado = null) {
             localStorage.setItem(storageKey, phone.replace(/\D/g, ''));
         }
         const url = `https://wa.me/${phone}?text=${encodeURIComponent(texto)}`;
-        window.open(url, '_blank');
+        window.location.href = url;
     }
     else if (metodo === 'email') {
         if (currentProv.toLowerCase().includes("reyes") && currentProv.toLowerCase().includes("magos")) {

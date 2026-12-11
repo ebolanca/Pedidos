@@ -123,7 +123,7 @@ async function inicializarGestor() {
         }
 
         // --- ACTUALIZAR LA VERSIÓN DEL SISTEMA EN FIRESTORE ---
-        const CLIENT_VERSION = "13.0.2";
+        const CLIENT_VERSION = "13.0.3";
         try {
             await db.collection("system").doc("config").set({
                 version: CLIENT_VERSION,
