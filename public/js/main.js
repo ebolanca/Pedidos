@@ -3,14 +3,14 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=12.2.4';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=12.2.4';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=12.2.4';
-import { db, auth } from './modules/firebase-init.js?v=12.2.4';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=12.2.4';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=12.2.4';
-import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=12.2.4';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=12.2.4';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.0.0';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.0.0';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.0.0';
+import { db, auth } from './modules/firebase-init.js?v=13.0.0';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.0.0';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.0.0';
+import { initAssistant, getAssistantFooterHtml, toggleAssistantModal } from './modules/assistant.js?v=13.0.0';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.0.0';
 
 
 
@@ -35,14 +35,13 @@ let v8_inputMode = 'direct'; // 'direct' | 'inventory'
 let inventoryCounts = {}; // { [pid]: number }
 let idealStocks = {}; // { [pid]: number }
 let idealLabels = {}; // { [pid]: string }
-let v8_filter = 'todos', v8_expanded = true;
+let v8_filter = 'todos', v8_expanded = true, v8_expandedId = null;
 let v8_unsub = null, v8_dash_unsub = null;
 let writeDebounceTimer = null;
 let v9_currentData = {};
 let v9_checkedIds = new Set();
 let currentHistoryPedido = null;
 let v9_sortMode = 'category';
-let currentIVAProduct = null;
 let v8_cat_status = {};
 
 
@@ -177,10 +176,19 @@ function iniciarApp() {
             if (document.getElementById("v8-userDisplay")) {
                 document.getElementById("v8-userDisplay").innerText = displayName;
             }
+            const avatarEl = document.getElementById("v8-userAvatar");
+            if (avatarEl) avatarEl.innerText = (displayName || "?").trim().charAt(0).toUpperCase();
 
-            // --- BARRA DE VERSIÓN ---
-            const debugBar = document.getElementById("debug-bar");
-            if (debugBar) debugBar.innerText = `v${CURRENT_CLIENT_VERSION} | ${displayName}`;
+            const accName = document.getElementById("accountSheetName");
+            if (accName) accName.innerText = displayName;
+            const accRole = document.getElementById("accountSheetRole");
+            if (accRole) accRole.innerText = userRole === 'admin' ? "Administrador" : "Personal";
+
+            const verStr = `v${CURRENT_CLIENT_VERSION}`;
+            const verAcc = document.getElementById("dl-version-account");
+            const verMenu = document.getElementById("dl-version-menu");
+            if (verAcc) verAcc.innerText = verStr;
+            if (verMenu) verMenu.innerText = verStr;
 
             // --- ACTIVAMOS VIGILANTE ---
             initVersionWatcher();
@@ -255,16 +263,16 @@ function initV8_GestionMode() {
     // Texto del rol
     document.getElementById('v8-roleDisplay').innerText = userRole === 'admin' ? "Administrador" : "Personal";
 
-    // --- BLOQUE QUE FALTA: MOSTRAR BOTONES ADMIN ---
+    // Mostrar accesos Admin en menú de cuenta y menú contextual
     const adminBtns = document.getElementById("v8-admin-buttons");
+    const menuLectorBtn = document.getElementById("v8-menu-lector-btn");
     if (userRole === 'admin') {
-        // Si soy admin, quito la clase hidden para que se vean
         if (adminBtns) adminBtns.classList.remove("hidden");
+        if (menuLectorBtn) menuLectorBtn.classList.remove("hidden");
     } else {
-        // Si no, me aseguro de que estén ocultos
         if (adminBtns) adminBtns.classList.add("hidden");
+        if (menuLectorBtn) menuLectorBtn.classList.add("hidden");
     }
-    // -----------------------------------------------
 
     cargarFavoritos();
     v8_cargarProveedores();
@@ -409,15 +417,6 @@ function v8_renderDashResults(snap, dashList, isFallback = false) {
     dashList.innerHTML = html;
 }
 
-function v8_verDetalleDesdeDashboard(idUnico) {
-    db.collection("pedidos").doc(idUnico).get().then(doc => {
-        if (doc.exists) {
-            currentHistoryPedido = doc.data();
-            v8_mostrarModalDetalle(currentHistoryPedido);
-        }
-    });
-}
-
 function v8_cambiarProveedor() {
     if (v8_unsub) { v8_unsub(); v8_unsub = null; }
     currentProv = document.getElementById("v8-proveedor").value;
@@ -425,7 +424,13 @@ function v8_cambiarProveedor() {
     const prodArea = document.getElementById("v8-product-area");
     const bottomBar = document.getElementById("v8-bottom-bar");
 
-    document.getElementById("v8-search-input").value = "";
+    const searchInput = document.getElementById("v8-search-input");
+    if (searchInput) searchInput.value = "";
+    const clearBtn = document.getElementById("v8-clear-search");
+    if (clearBtn) clearBtn.classList.add("hidden");
+    v8_expandedId = null;
+    v8_filter = 'todos';
+    v8_actualizarChipsFiltroUI();
 
     if (!currentProv) {
         dashPanel.classList.remove("hidden");
@@ -438,13 +443,12 @@ function v8_cambiarProveedor() {
     dashPanel.classList.add("hidden");
     prodArea.classList.remove("hidden");
     bottomBar.classList.remove("hidden");
+    const menuTitle = document.getElementById("menuSheetTitle");
+    if (menuTitle) menuTitle.innerText = `Opciones · ${currentProv}`;
     document.getElementById("v8-tabla-wrapper").innerHTML = v8_renderSkeleton();
     
     cart = {}; cartNotes = {}; suggestions = {}; agoraInsights = {}; inventoryCounts = {}; idealStocks = {}; idealLabels = {}; v8_inputMode = 'direct';
-    const btnDirect = document.getElementById('v8-btnModeDirect');
-    const btnInv = document.getElementById('v8-btnModeInventory');
-    if (btnDirect) btnDirect.classList.add('active');
-    if (btnInv) btnInv.classList.remove('active');
+    v8_actualizarModoEntradaUI();
 
     db.collection("proveedores").doc(currentProv).collection("productos").get()
         .then(async snapProds => {
@@ -476,7 +480,6 @@ function v8_activarSyncRealTime() {
         }
         if (!writeDebounceTimer) {
             v8_renderTabla();
-            document.getElementById("v8-totalCount").innerText = Object.keys(cart).length;
         }
     });
 }
@@ -578,24 +581,71 @@ function v8_aplicarAvisoFila(pid, qty, rowOpt = null) {
     }
 }
 
+function v8_actualizarDockSummary() {
+    let totalCoste = 0;
+    let itemsOcultos = 0;
+    const activeEntries = Object.entries(cart).filter(([, q]) => parseFloat(q) > 0);
+    const totalCount = activeEntries.length;
+
+    for (const [id, qty] of activeEntries) {
+        const p = allProducts.find(x => x.id === id);
+        if (p) {
+            const r = p.responsable ? p.responsable.trim() : "Todos";
+            const allowedNames = (userAllowedNames && userAllowedNames.length > 0) ? userAllowedNames : [userName];
+            const isVisible = (userRole === 'admin' || r === "Todos" || allowedNames.some(name => r.includes(name)));
+            if (!isVisible) itemsOcultos++;
+
+            if (p.precio !== undefined && p.precio !== null && p.precio !== "") {
+                const precioBase = typeof p.precio === 'number' ? p.precio : (parseFloat(p.precio.toString().replace(',', '.')) || 0);
+                const ivaPct = parseFloat(p.iva) || 0;
+                const precioConIva = precioBase * (1 + (ivaPct / 100));
+                const factorFinal = (p.peso && parseFloat(p.peso) > 0) ? parseFloat(p.peso) : parseFloat(qty);
+                if (precioBase > 0) totalCoste += precioConIva * factorFinal;
+            }
+        }
+    }
+
+    const countEl = document.getElementById("v8-totalCount");
+    const costEl = document.getElementById("v8-totalCost");
+    const sendBtn = document.getElementById("v8-send-btn");
+
+    if (countEl) {
+        countEl.innerText = totalCount === 1 ? "1 artículo" : `${totalCount} artículos`;
+    }
+    if (sendBtn) {
+        sendBtn.disabled = totalCount === 0;
+    }
+    if (costEl) {
+        if (totalCount === 0) {
+            costEl.innerText = "Toca + para añadir";
+            costEl.classList.remove("cost");
+        } else if (userRole === 'admin') {
+            const hiddenTxt = itemsOcultos > 0 ? ` (+${itemsOcultos} otros)` : "";
+            costEl.innerText = `Est. ${totalCoste.toFixed(2)} € (IVA incl.)${hiddenTxt}`;
+            costEl.classList.add("cost");
+        } else {
+            const hiddenTxt = itemsOcultos > 0 ? ` · +${itemsOcultos} de otros` : "";
+            costEl.innerText = `Borrador guardado${hiddenTxt}`;
+            costEl.classList.remove("cost");
+        }
+    }
+}
+
 function v8_actualizarValoresEnTabla() {
     allProducts.forEach(p => {
         const qty = cart[p.id] || "";
-        const note = cartNotes[p.id] || "";
         const inp = document.getElementById(`inp_${p.id}`);
-        const noteIcon = document.getElementById(`note_${p.id}`);
         v8_aplicarAvisoFila(p.id, qty);
         if (inp && document.activeElement !== inp) { inp.value = qty; }
         if (inp) {
             const row = inp.closest('.v8-row');
-            if (qty) { row.classList.add('v8-row-qty'); }
-            else { row.classList.remove('v8-row-qty'); }
-        }
-        if (noteIcon) {
-            if (note) noteIcon.classList.add('has-note'); else noteIcon.classList.remove('has-note');
+            if (row) {
+                if (qty) row.classList.add('v8-row-qty');
+                else row.classList.remove('v8-row-qty');
+            }
         }
     });
-    document.getElementById("v8-totalCount").innerText = Object.keys(cart).length;
+    v8_actualizarDockSummary();
 }
 
 function v8_escribirEnBorrador(revisadoPorUsuario = true) {
@@ -639,42 +689,37 @@ function v8_setQty(id, val) {
     v8_renderTabla();
 }
 
-function v8_add(id, amount) {
-    haptic('success');
-    const oldQty = cart[id] || 0;
-    let current = cart[id] || 0;
-    let nuevo = current + amount;
-    if (nuevo <= 0) {
-        delete cart[id];
-        nuevo = 0;
-        const inp = document.getElementById(`inp_${id}`);
-        if (inp) inp.value = "";
-    } else {
-        cart[id] = parseFloat(nuevo.toFixed(2));
-    }
+function v8_stepQty(id, delta, ev) {
+    if (ev) ev.stopPropagation();
+    haptic('light');
+    const curr = parseFloat(cart[id]) || 0;
+    const next = Math.max(0, parseFloat((curr + delta).toFixed(2)));
+    v8_setQty(id, next > 0 ? next : "");
+}
 
-    v8_autoGestionPeso(id, nuevo, oldQty);
-    v8_actualizarValoresEnTabla();
-    v8_escribirEnBorrador();
-    v8_renderTabla();
+function v8_actualizarModoEntradaUI() {
+    const modeLabel = document.getElementById('v8-menu-mode-label');
+    const modePill = document.getElementById('v8-inv-mode-pill');
+    if (modeLabel) {
+        modeLabel.innerText = v8_inputMode === 'inventory'
+            ? "Cambiar a Pedir Directo"
+            : "Cambiar a Contar Stock (Tengo)";
+    }
+    if (modePill) {
+        if (v8_inputMode === 'inventory') modePill.classList.remove('hidden');
+        else modePill.classList.add('hidden');
+    }
+}
+
+function v8_toggleModoEntrada() {
+    v8_cambiarModoEntrada(v8_inputMode === 'direct' ? 'inventory' : 'direct');
 }
 
 function v8_cambiarModoEntrada(mode) {
     haptic('light');
     v8_inputMode = mode;
-    const btnDirect = document.getElementById('v8-btnModeDirect');
-    const btnInv = document.getElementById('v8-btnModeInventory');
-    if (btnDirect && btnInv) {
-        if (mode === 'direct') {
-            btnDirect.classList.add('active');
-            btnInv.classList.remove('active');
-            showToast("Modo: Pedir Directo", "info");
-        } else {
-            btnInv.classList.add('active');
-            btnDirect.classList.remove('active');
-            showToast("Modo: Contar Stock (Tengo)", "info");
-        }
-    }
+    v8_actualizarModoEntradaUI();
+    showToast(mode === 'direct' ? "Modo: Pedir Directo" : "Modo: Contar Stock (Tengo)", "info");
     v8_renderTabla();
 }
 
@@ -753,14 +798,74 @@ function v8_borrarBorrador() {
     }
 }
 
-function v8_editarNota(id, nombreProd) {
-    const actual = cartNotes[id] || "";
-    const nueva = prompt(`Nota para ${nombreProd}:`, actual);
-    if (nueva !== null) {
-        if (nueva.trim()) cartNotes[id] = nueva.trim();
-        else delete cartNotes[id];
-        v8_actualizarValoresEnTabla();
-        v8_escribirEnBorrador();
+function v8_guardarNotaInline(id, val) {
+    const clean = (val || "").trim();
+    if (clean) cartNotes[id] = clean;
+    else delete cartNotes[id];
+    v8_escribirEnBorrador();
+    v8_renderTabla();
+    showToast(clean ? "Nota guardada" : "Nota eliminada", "info", 1800);
+}
+
+function v8_toggleExpand(id) {
+    haptic('light');
+    v8_expandedId = (v8_expandedId === id) ? null : id;
+    v8_renderTabla();
+}
+
+function v8_abrirSheet(id) {
+    haptic('light');
+    const el = document.getElementById(id);
+    if (el) el.classList.add('open');
+}
+
+function v8_cerrarSheet(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('open');
+}
+
+function v8_abrirHojaEnvio() {
+    haptic();
+    const activeEntries = Object.entries(cart).filter(([, q]) => parseFloat(q) > 0);
+    if (activeEntries.length === 0) {
+        showToast("⚠️ El pedido está vacío", "warning");
+        return;
+    }
+    const titleEl = document.getElementById('sendSheetTitle');
+    if (titleEl) titleEl.innerText = `Confirmar pedido · ${currentProv}`;
+
+    const summaryEl = document.getElementById('sendSheetSummary');
+    if (summaryEl) {
+        const lines = activeEntries.map(([pid, q]) => {
+            if (pid.startsWith('manual_')) {
+                return `• <strong>${q} ud</strong> — ${escapeHtml(v8_getNombreManual(pid))} <em>(Extra)</em>`;
+            }
+            const p = allProducts.find(x => x.id === pid);
+            const unit = p && p.unidad ? ` ${escapeHtml(p.unidad)}` : '';
+            const name = p ? escapeHtml(p.nombre) : escapeHtml(pid);
+            return `• <strong>${q}${unit}</strong> — ${name}`;
+        });
+        summaryEl.innerHTML = lines.join('<br>');
+    }
+    v8_abrirSheet('sendSheet');
+}
+
+async function v8_confirmarEnvio(canal) {
+    const btns = ['btnSendSaveOnly', 'btnSendWhatsapp', 'btnSendEmail']
+        .map(id => document.getElementById(id))
+        .filter(Boolean);
+    btns.forEach(b => { b.disabled = true; });
+
+    try {
+        // REGLA CRÍTICA: Guardar siempre en Firestore primero antes de abrir WhatsApp o Email
+        const guardado = await guardarPedidoFinal();
+        if (!guardado) return;
+        v8_cerrarSheet('sendSheet');
+        if (canal === 'whatsapp' || canal === 'email') {
+            v8_compartir(canal);
+        }
+    } finally {
+        btns.forEach(b => { b.disabled = false; });
     }
 }
 
@@ -818,9 +923,8 @@ async function v8_actualizarPrecioProducto(idProd, rawValue) {
                     if (!isCorrection) p.precioAnterior = oldPrice;
                     p.historialPrecios = history;
                 }
-                // v8_renderTabla(); -> REMOVED
-                if (typeof v8_updateRowUI === 'function') v8_updateRowUI(idProd);
-                else v8_renderTabla();
+                v8_renderTabla();
+                showToast(`Precio actualizado: ${nuevoPrecio} €`, "success", 2000);
             }
         }
     } catch (e) { }
@@ -833,29 +937,45 @@ function v8_actualizarPesoProducto(idProd, nuevoPeso) {
         .then(() => {
             const p = allProducts.find(x => x.id === idProd);
             if (p) p.peso = nuevoPeso;
-            // v8_renderTabla(); -> REMOVED
-            if (typeof v8_updateRowUI === 'function') v8_updateRowUI(idProd);
-            else v8_renderTabla();
+            v8_actualizarDockSummary();
         })
         .catch(e => console.error("Error al guardar peso:", e));
 }
 
-function v8_actualizarIVAProducto(idProd, val) {
-    if (!currentProv) return;
-    let n = parseFloat(val);
-    if (isNaN(n) || n < 0) n = 0;
-
-    const p = allProducts.find(x => x.id === idProd);
-    if (p) p.iva = n;
-
+function v8_filtrarProductos() {
+    const inp = document.getElementById("v8-search-input");
+    const clearBtn = document.getElementById("v8-clear-search");
+    if (clearBtn && inp) {
+        if (inp.value.trim().length > 0) clearBtn.classList.remove("hidden");
+        else clearBtn.classList.add("hidden");
+    }
     v8_renderTabla();
-
-    db.collection("proveedores").doc(currentProv).collection("productos").doc(idProd)
-        .update({ iva: n })
-        .catch(e => console.error("Error guardando IVA:", e));
+    if (inp) inp.focus();
 }
 
-function v8_filtrarProductos() { v8_renderTabla(); document.getElementById("v8-search-input").focus(); }
+function v8_limpiarBusqueda() {
+    const inp = document.getElementById("v8-search-input");
+    const clearBtn = document.getElementById("v8-clear-search");
+    if (inp) inp.value = "";
+    if (clearBtn) clearBtn.classList.add("hidden");
+    v8_renderTabla();
+}
+
+function v8_actualizarChipsFiltroUI() {
+    const btnTodos = document.getElementById("v8-btnTodos");
+    const btnPedido = document.getElementById("v8-btnPedido");
+    const btnFav = document.getElementById("v8-btnFav");
+    if (btnTodos) btnTodos.classList.toggle("active", v8_filter === 'todos');
+    if (btnPedido) btnPedido.classList.toggle("active", v8_filter === 'pedido');
+    if (btnFav) btnFav.classList.toggle("active", v8_filter === 'favoritos');
+}
+
+function v8_setFiltro(f) {
+    haptic('light');
+    v8_filter = f || 'todos';
+    v8_actualizarChipsFiltroUI();
+    v8_renderTabla();
+}
 
 function v8_verHistorialPrecios(idProd) {
     const p = allProducts.find(x => x.id === idProd);
@@ -1040,93 +1160,70 @@ function v8_verInfoEscandallo(idProd) {
 function v8_renderTabla() {
     const wrapper = document.getElementById("v8-tabla-wrapper");
 
-    // Si hay un input activo, no renderizamos todo de nuevo (para evitar perder el foco)
-    // A MENOS que el contenedor solo tenga el "skeleton" (carga inicial)
-    // Si hay un input activo, no renderizamos todo de nuevo (para evitar perder el foco)
-    // A MENOS que el contenedor solo tenga el "skeleton" (carga inicial)
-    if (document.activeElement && document.activeElement.tagName === 'INPUT' && document.activeElement.classList.contains('v8-qty-simple')) {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT' &&
+        (document.activeElement.classList.contains('v8-qty-simple') || document.activeElement.classList.contains('dl-note-input') || document.activeElement.classList.contains('dl-price-input'))) {
         if (!wrapper.querySelector('.skeleton-row')) {
             v8_actualizarValoresEnTabla();
             return;
         }
     }
 
-    // Limpieza total del contenedor
     wrapper.innerHTML = "";
 
     if (gestionRailSug) {
         const banner = document.createElement("div");
         banner.className = "v8-gr-banner";
-        const oriTxt = gestionRailSug.orientativo ? " · Cantidades orientativas" : "";
+        const oriTxt = gestionRailSug.orientativo ? " · Orientativo" : "";
         const btnHtml = gestionRailSug.aplicada
-            ? `<span style="font-weight:700; color:#1d4ed8;">✓ Precargada</span>`
+            ? `<span style="font-weight:700; color:#065F46;">✓ Aplicada</span>`
             : `<button type="button" class="v8-gr-banner-btn" onclick="v8_aplicarSugerenciaGestionRail()">Aplicar</button>`;
-        banner.innerHTML = `<div>📋 <b>Sugerencia GestionRail</b> (${gestionRailSug.lineas.length} prod.)${oriTxt}</div>${btnHtml}`;
+        banner.innerHTML = `<div><strong>Sugerencia GestionRail</strong> (${gestionRailSug.lineas.length} prod.)${oriTxt}</div>${btnHtml}`;
         wrapper.appendChild(banner);
     }
+
     const groups = {};
     let hasItems = false;
     const searchEl = document.getElementById("v8-search-input");
     const searchText = searchEl ? searchEl.value.toLowerCase().trim() : "";
 
-    let totalCoste = 0;
-    let itemsOcultos = 0;
+    const normalize = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const esAdmin = (userRole === 'admin');
+    const allowedNames = (userAllowedNames && userAllowedNames.length > 0) ? userAllowedNames : [userName];
 
-    for (const [id, qty] of Object.entries(cart)) {
-        const p = allProducts.find(x => x.id === id);
-        if (p) {
-            const r = p.responsable ? p.responsable.trim() : "Todos";
-            const allowedNames = (userAllowedNames && userAllowedNames.length > 0) ? userAllowedNames : [userName];
-            const isVisible = (userRole === 'admin' || r === "Todos" || allowedNames.some(name => r.includes(name)));
-
-            if (!isVisible) itemsOcultos++;
-
-            if (p.precio !== undefined && p.precio !== null && p.precio !== "") {
-                const precioBase = typeof p.precio === 'number' ? p.precio : (parseFloat(p.precio.toString().replace(',', '.')) || 0);
-                const ivaPct = parseFloat(p.iva) || 0;
-
-                const precioConIva = precioBase * (1 + (ivaPct / 100));
-                const factorFinal = (p.peso && parseFloat(p.peso) > 0) ? parseFloat(p.peso) : parseFloat(qty);
-
-                if (precioBase > 0) {
-                    totalCoste += precioConIva * factorFinal;
-                }
-            }
-        }
-    }
-
-    let hiddenMsg = "";
-    if (itemsOcultos > 0) hiddenMsg = `(+${itemsOcultos} de otros)`;
-
-    document.getElementById("v8-totalCount").innerHTML = `${Object.keys(cart).length} <span style="font-size:10px">${hiddenMsg}</span> <span style="opacity:0.5; margin:0 5px">|</span> <span style="color:#28a745">${totalCoste.toFixed(2)}€</span>`;
+    // Contadores para los chips de filtro
+    let countVisibleAll = 0;
+    let countVisibleCart = 0;
+    let countVisibleFav = 0;
 
     const allIds = new Set(allProducts.map(p => p.id));
     for (const [id, qty] of Object.entries(cart)) {
-        if (!allIds.has(id) && id.startsWith("manual_")) {
+        if (!allIds.has(id) && id.startsWith("manual_") && parseFloat(qty) > 0) {
+            countVisibleAll++;
+            countVisibleCart++;
             const realName = v8_getNombreManual(id);
             if (searchText && !realName.toLowerCase().includes(searchText)) continue;
-            const manualProd = { id: id, nombre: realName, unidad: "Manual", categoria: "📌 Extras / Manual", esManual: true, responsable: "Todos" };
+            if (v8_filter === 'favoritos') continue;
+            const manualProd = { id: id, nombre: realName, unidad: "Extra manual", categoria: "Extras Manuales", esManual: true, responsable: "Todos" };
             if (!groups[manualProd.categoria]) groups[manualProd.categoria] = [];
             groups[manualProd.categoria].push(manualProd);
             hasItems = true;
         }
     }
 
-    const normalize = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    
     allProducts.forEach(p => {
         const r = p.responsable ? p.responsable.trim() : "Todos";
-        
         let isVisible = false;
-        if (userRole === 'admin' || r === "Todos") {
+        if (esAdmin || r === "Todos") {
             isVisible = true;
         } else {
             const rNorm = normalize(r);
-            const allowedNames = (userAllowedNames && userAllowedNames.length > 0) ? userAllowedNames : [userName];
             if (allowedNames.some(name => rNorm.includes(normalize(name)))) isVisible = true;
         }
-
         if (!isVisible) return;
+
+        countVisibleAll++;
+        if (cart[p.id] > 0) countVisibleCart++;
+        if (favorites.has(p.id)) countVisibleFav++;
 
         if (searchText && !p.nombre.toLowerCase().includes(searchText)) return;
         if (v8_filter === 'pedido' && !cart[p.id]) return;
@@ -1134,222 +1231,209 @@ function v8_renderTabla() {
 
         const cat = p.categoria || "General";
         if (!groups[cat]) groups[cat] = [];
-        groups[cat].push(p); hasItems = true;
+        groups[cat].push(p);
+        hasItems = true;
     });
 
+    const elCTodos = document.getElementById("v8-countTodos");
+    const elCPed = document.getElementById("v8-countPedido");
+    const elCFav = document.getElementById("v8-countFav");
+    if (elCTodos) elCTodos.innerText = countVisibleAll;
+    if (elCPed) elCPed.innerText = countVisibleCart;
+    if (elCFav) elCFav.innerText = countVisibleFav;
+
     if (!hasItems) {
-        const foot = typeof getAssistantFooterHtml === 'function' ? getAssistantFooterHtml() : '';
-        wrapper.innerHTML = `<div style="text-align:center; padding:30px; color:#999">Nada que mostrar</div>` + foot;
+        wrapper.innerHTML = `<div style="text-align:center; padding:36px 20px; color:var(--text-muted); font-size:14px;">No hay productos que coincidan con el filtro actual.</div>`;
+        v8_actualizarDockSummary();
         return;
     }
 
     let catKeys = Object.keys(groups).sort();
-    if (catKeys.includes("📌 Extras / Manual")) { catKeys = catKeys.filter(c => c !== "📌 Extras / Manual"); catKeys.unshift("📌 Extras / Manual"); }
-
-    const esAdmin = (userRole === 'admin');
+    if (catKeys.includes("Extras Manuales")) {
+        catKeys = catKeys.filter(c => c !== "Extras Manuales");
+        catKeys.unshift("Extras Manuales");
+    }
 
     catKeys.forEach(cat => {
         const cid = cat.replace(/\W/g, '_');
-        let isExpanded = v8_expanded || searchText !== "";
+        let isExpandedCat = v8_expanded || searchText !== "";
         if (searchText === "" && v8_cat_status[cid] !== undefined) {
-            isExpanded = v8_cat_status[cid];
+            isExpandedCat = v8_cat_status[cid];
         }
 
         const header = document.createElement("div");
-        header.className = "v8-cat-header" + (!isExpanded ? " collapsed" : "");
+        header.className = "v8-cat-header" + (!isExpandedCat ? " collapsed" : "");
         header.id = `head_${cid}`;
-        header.innerHTML = `<span>${cat}</span>`;
+        header.innerHTML = `<span>${escapeHtml(cat)}</span>`;
         header.onclick = () => v8_toggleCat(cid);
         wrapper.appendChild(header);
 
         const catContainer = document.createElement("div");
-        catContainer.className = `cat-group-${cid}`;
-        if (!isExpanded) catContainer.style.display = 'none';
+        catContainer.className = `dl-cat-group cat-group-${cid}`;
+        if (!isExpandedCat) catContainer.style.display = 'none';
 
         groups[cat].sort((a, b) => a.nombre.localeCompare(b.nombre));
 
         groups[cat].forEach(p => {
             const isFav = favorites.has(p.id);
             const qty = cart[p.id] || "";
-            const hasNote = cartNotes[p.id] ? "has-note" : "";
-            const rowClass = p.esManual ? 'v8-row v8-row-manual' : `v8-row ${qty ? 'v8-row-qty' : ''}`;
+            const qtyNum = parseFloat(qty) || 0;
+            const noteVal = cartNotes[p.id] || "";
+            const isCardExp = (v8_expandedId === p.id);
 
-            const row = document.createElement("div");
-            row.className = rowClass;
-
-            let sugHtml = `<div class="v8-suggestion" id="sug_${p.id}"></div>`;
-            if (suggestions[p.id] > 0 && !p.esManual) sugHtml = `<div class="v8-suggestion" id="sug_${p.id}"><button class="v8-btn-sug" onclick="v8_setQty('${p.id}', ${suggestions[p.id]})">${suggestions[p.id]}</button></div>`;
+            const row = document.createElement("article");
+            row.className = `v8-row${p.esManual ? ' v8-row-manual' : ''}${qtyNum > 0 ? ' v8-row-qty' : ''}${isCardExp ? ' expanded' : ''}`;
 
             const precioBaseStr = (p.precio !== undefined && p.precio !== null) ? p.precio.toString() : "";
-            const pesoVal = (p.peso !== undefined && p.peso !== null) ? p.peso.toString() : "";
+            const precioNum = precioBaseStr ? (typeof p.precio === 'number' ? p.precio : parseFloat(precioBaseStr.replace(',', '.'))) : NaN;
+            const pesoVal = (p.peso !== undefined && p.peso !== null) ? parseFloat(p.peso) : 0;
             const ivaVal = parseFloat(p.iva) || 0;
 
-            let htmlPrecio = "";
-            let rowTotalHtml = "";
-
-            // CALCULO DE TOTALES VISUALES
-            if (qty > 0 && precioBaseStr) {
-                const pNum = typeof p.precio === 'number' ? p.precio : parseFloat(precioBaseStr.replace(',', '.'));
-                const precioFinalUnitario = pNum * (1 + (ivaVal / 100));
-                const multiplicador = (pesoVal && parseFloat(pesoVal) > 0) ? parseFloat(pesoVal) : parseFloat(qty);
-
-                if (!isNaN(pNum)) {
-                    const totalRow = (precioFinalUnitario * multiplicador).toFixed(2);
-                    let infoIva = ivaVal > 0 ? `<span style="font-size:9px; color:#666"> (IVA ${ivaVal}%)</span>` : '';
-                    rowTotalHtml = `<span class="v8-badge-total" id="badge_${p.id}">= ${totalRow}€${infoIva}</span>`;
-                }
-            }
-
-            let controlAreaHtml = "";
-            let idealBadgeHtml = "";
             const ins = agoraInsights ? agoraInsights[p.id] : null;
             const grLinea = (gestionRailSug && gestionRailSug.mapById) ? gestionRailSug.mapById[p.id] : null;
-            let agoraMetaHtml = "";
+            const sugVal = grLinea ? grLinea.cantidad : (suggestions[p.id] || 0);
+
+            // Dato 3: Badge único conciso (GestionRail > Ágora > Cadencia > Sugerencia > Sin precio Admin)
+            let refPillHtml = "";
             if (grLinea) {
-                const stTxt = grLinea.existencias !== undefined ? `Stock: <b>${grLinea.existencias}</b>` : '';
-                const gsTxt = grLinea.gasto_semana !== undefined ? `Gasto/sem: <b>${grLinea.gasto_semana}</b>` : '';
-                const sep = (stTxt && gsTxt) ? ' · ' : '';
-                if (stTxt || gsTxt) agoraMetaHtml = `<div class="v8-agora-meta" id="agmeta_${p.id}">${stTxt}${sep}${gsTxt}</div>`;
+                const stTxt = grLinea.existencias !== undefined ? `Stock ${grLinea.existencias} · ` : '';
+                refPillHtml = `<span class="dl-ref-pill gr">${stTxt}Sug. ${grLinea.cantidad}</span>`;
             } else if (ins && ins.tipo === 'agora') {
-                const desdeTxt = ins.desdeUltimoEnv !== null ? ` · Desde último: <b>${ins.desdeUltimoEnv}</b>` : '';
-                agoraMetaHtml = `<div class="v8-agora-meta" id="agmeta_${p.id}">Ágora 7d: <b>${ins.qty7dEnv}</b>${desdeTxt}</div>`;
+                const sugPart = ins.sugeridoEnvases > 0 ? ` · Sug. ${ins.sugeridoEnvases}` : '';
+                refPillHtml = `<span class="dl-ref-pill neutral">Ágora 7d: ${ins.qty7dEnv}${sugPart}</span>`;
             } else if (ins && ins.tipo === 'cadencia') {
-                const coolCls = ins.enEnfriamiento ? ' cooldown' : '';
+                const pillCls = ins.enEnfriamiento ? 'warn' : 'neutral';
                 const dTxt = ins.diasDesdeUltima !== null ? `Hace ${ins.diasDesdeUltima}d` : 'Sin compra rec.';
-                const cTxt = ins.cadenciaDias > 0 ? ` · Dura ~${Math.round(ins.cadenciaDias)}d` : '';
-                agoraMetaHtml = `<div class="v8-agora-meta${coolCls}" id="agmeta_${p.id}">${dTxt}${cTxt}</div>`;
+                const cTxt = ins.cadenciaDias > 0 ? ` · ~${Math.round(ins.cadenciaDias)}d` : '';
+                refPillHtml = `<span class="dl-ref-pill ${pillCls}">${dTxt}${cTxt}</span>`;
+            } else if (sugVal > 0 && !p.esManual) {
+                refPillHtml = `<span class="dl-ref-pill gr">Sug. ${sugVal}</span>`;
+            } else if (esAdmin && !p.esManual && (isNaN(precioNum) || precioNum <= 0)) {
+                refPillHtml = `<span class="dl-ref-pill warn">Sin precio</span>`;
             }
-            const warnHtml = `<div id="warn_${p.id}"></div>`;
 
+            // Dato 4: Selector táctil 44x44 px (o Contar Stock en modo inventario)
+            let controlAreaHtml = "";
             if (v8_inputMode === 'inventory') {
-                const idealVal = (idealStocks[p.id] !== undefined) ? idealStocks[p.id] : (suggestions[p.id] || 0);
                 const stockTengo = (inventoryCounts[p.id] !== undefined) ? inventoryCounts[p.id] : "";
-                const needQty = cart[p.id] || 0;
-                const needActiveClass = (needQty > 0) ? 'active' : '';
-
-                const idealText = idealLabels[p.id] || (idealVal > 0 ? `Ideal: ${idealVal}` : 'Sin histórico');
-                idealBadgeHtml = `<div class="v8-ideal-tag" id="ideal_lbl_${p.id}">${idealText}</div>`;
-
+                const needActiveClass = (qtyNum > 0) ? 'active' : '';
                 controlAreaHtml = `
-                    <div class="v8-inv-controls">
+                    <div class="v8-inv-controls" onclick="event.stopPropagation()">
                         <div class="v8-inv-block">
                             <span class="v8-inv-label">Tengo</span>
-                            <input type="number" inputmode="decimal" class="v8-qty-inv" value="${stockTengo}" id="inv_${p.id}" 
+                            <input type="number" inputmode="decimal" class="v8-qty-inv" value="${stockTengo}" id="inv_${p.id}"
                                    placeholder="0" onfocus="this.select()" oninput="v8_setInventory('${p.id}', this.value)">
                         </div>
                         <div class="v8-inv-arrow">➔</div>
                         <div class="v8-need-block">
                             <span class="v8-need-label">Pedir</span>
-                            <span class="v8-need-badge ${needActiveClass}" id="need_badge_${p.id}">${needQty > 0 ? needQty : 0}</span>
+                            <span class="v8-need-badge ${needActiveClass}" id="need_badge_${p.id}">${qtyNum > 0 ? qtyNum : 0}</span>
                         </div>
                     </div>
                 `;
             } else {
                 controlAreaHtml = `
-                    <div style="display:flex; align-items:center; gap:8px">
-                        ${sugHtml}
-                        <input type="number" inputmode="decimal" class="v8-qty-simple" value="${qty}" id="inp_${p.id}" 
-                            placeholder="0" onfocus="this.select()" onkeyup="v8_setQty('${p.id}', this.value)" onchange="v8_setQty('${p.id}', this.value)">
+                    <div class="dl-stepper" onclick="event.stopPropagation()">
+                        <button type="button" class="dl-step-btn minus" onclick="v8_stepQty('${p.id}', -1, event)" ${qtyNum <= 0 ? 'disabled' : ''} aria-label="Restar">−</button>
+                        <input type="number" inputmode="decimal" class="v8-qty-simple" value="${qty}" id="inp_${p.id}"
+                               placeholder="0" onfocus="this.select()" onchange="v8_setQty('${p.id}', this.value)" aria-label="Cantidad">
+                        <button type="button" class="dl-step-btn plus" onclick="v8_stepQty('${p.id}', 1, event)" aria-label="Sumar">+</button>
                     </div>
                 `;
             }
 
-            // SI ES ADMIN (quiebrakanto), VE TODA LA HERRAMIENTA
-            if (esAdmin) {
-                let semaforoHtml = "";
-                if (p.precioAnterior && precioBaseStr) {
-                    const currentP = typeof p.precio === 'number' ? p.precio : parseFloat(precioBaseStr.replace(',', '.'));
-                    const prevP = typeof p.precioAnterior === 'number' ? p.precioAnterior : parseFloat(p.precioAnterior.toString().replace(',', '.'));
-                    if (!isNaN(currentP) && !isNaN(prevP)) {
-                        if (currentP > prevP) semaforoHtml = `<span class="material-icons-round" style="font-size:16px; color:#dc3545; margin-left:2px" title="Subió de precio">thumb_down</span>`;
-                        else if (currentP < prevP) semaforoHtml = `<span class="material-icons-round" style="font-size:16px; color:#28a745; margin-left:2px" title="Bajó de precio">thumb_up</span>`;
-                    }
-                }
+            // Panel expandible Admin (precio editable, IVA, subtotal, factura 6m, historial)
+            let adminDrawerHtml = "";
+            if (esAdmin && !p.esManual) {
+                const precioConIva = !isNaN(precioNum) && precioNum > 0 ? (precioNum * (1 + ivaVal / 100)) : null;
+                const mult = (pesoVal > 0) ? pesoVal : qtyNum;
+                const subtotalStr = (precioConIva && mult > 0) ? `${(precioConIva * mult).toFixed(2)} €` : '—';
+                const fi = p.facturaInfo || null;
+                const hist = Array.isArray(p.historialPrecios) ? [...p.historialPrecios].reverse().slice(0, 3) : [];
 
-                const escandalloInfoIconHtml = `<span class="material-icons-round" style="font-size:18px; color:#0284c7; margin-left:4px; cursor:pointer; vertical-align:middle;" title="Ver formato e info de Escandallo" onclick="event.stopPropagation(); v8_verInfoEscandallo('${p.id}')">info</span>`;
-                const historyIconHtml = `<span class="material-icons-round" style="font-size:18px; color:#6366f1; margin-left:4px; cursor:pointer; vertical-align:middle;" title="Ver historial de precios" onclick="event.stopPropagation(); v8_verHistorialPrecios('${p.id}')">show_chart</span>`;
+                const facturaMiniHtml = fi ? `
+                    <div class="dl-history-mini">
+                        <div class="dl-history-row">
+                            <span>Últ. factura: <strong>${escapeHtml(fi.ultimaCompraFecha || '-')}</strong></span>
+                            <span>6m: <strong>${fi.bultos6Meses ?? fi.compras6Meses ?? 0}</strong> · ${fi.cadenciaDiasMedia ? Math.round(fi.cadenciaDiasMedia) + 'd' : '-'}</span>
+                        </div>
+                    </div>` : '';
 
-                let labelPrecioFinal = "";
-                if (precioBaseStr && ivaVal > 0) {
-                    const baseNum = typeof p.precio === 'number' ? p.precio : parseFloat(precioBaseStr.replace(',', '.'));
-                    if (!isNaN(baseNum)) {
-                        const final = (baseNum * (1 + ivaVal / 100)).toFixed(2);
-                        labelPrecioFinal = `<div class="v8-price-final-label" id="lblUnit_${p.id}">Total: ${final}€</div>`;
-                    }
-                }
+                const histMiniHtml = hist.length > 0 ? `
+                    <div class="dl-history-mini">
+                        <div style="font-size:10px; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Historial de precios</div>
+                        ${hist.map(h => {
+                            const fStr = h.fecha ? new Date(h.fecha).toLocaleDateString("es-ES", { day: '2-digit', month: 'short' }) : '-';
+                            const pVal = parseFloat(h.precio);
+                            return `<div class="dl-history-row"><span>${fStr}</span><strong>${!isNaN(pVal) ? pVal.toFixed(2) + ' €' : '-'}</strong></div>`;
+                        }).join('')}
+                    </div>` : '';
 
-                row.innerHTML = `
-                    <div class="v8-row-main">
-                        <div class="v8-prod-info">
-                            <span class="v8-star ${isFav ? 'fav' : ''}" onclick="toggleFav('${p.id}')">★</span>
-                            <div class="v8-text-col">
-                                <div class="v8-name-row" style="display:flex; align-items:center">
-                                    <div class="v8-prod-name">${escapeHtml(p.nombre)}</div>
-                                    <span class="material-icons-round v8-note-icon ${hasNote}" id="note_${p.id}" onclick="v8_editarNota('${p.id}', '${p.nombre.replace(/'/g, "")}')">edit</span>
-                                </div>
-                                ${idealBadgeHtml}
-                                ${agoraMetaHtml}
-                                ${warnHtml}
+                adminDrawerHtml = `
+                    <div class="dl-admin-panel" onclick="event.stopPropagation()">
+                        <div class="dl-admin-grid">
+                            <div class="dl-admin-metric">
+                                <label>Precio base (€)</label>
+                                <input type="number" step="0.01" class="dl-price-input" id="prc_${p.id}" value="${!isNaN(precioNum) ? precioNum.toFixed(2) : ''}" placeholder="0.00" onchange="v8_actualizarPrecioProducto('${p.id}', this.value)">
+                            </div>
+                            <div class="dl-admin-metric">
+                                <label>Con IVA (${ivaVal}%)</label>
+                                <div class="dl-metric-val">${precioConIva ? precioConIva.toFixed(2) + ' €' : '—'}</div>
+                            </div>
+                            <div class="dl-admin-metric">
+                                <label>Subtotal</label>
+                                <div class="dl-metric-val success">${subtotalStr}</div>
                             </div>
                         </div>
-                        ${controlAreaHtml}
-                    </div>
-                    <div class="v8-row-details">
-                        <span class="v8-prod-unit">${p.unidad || ''}</span>
-                        <div class="v8-admin-details-area" style="display:flex; align-items:center; gap:6px;">
-                            <div style="display:flex; align-items:center">
-                                <span style="color:var(--success); font-size:12px; margin-right:1px">€</span>
-                                <input type="text" value="${precioBaseStr}" placeholder="Base" class="v8-input-sm v8-input-price" id="prc_${p.id}" onchange="v8_actualizarPrecioProducto('${p.id}', this.value)" onclick="event.stopPropagation()">
-                            </div>
-                            ${labelPrecioFinal}
-                            ${semaforoHtml}
-                            ${escandalloInfoIconHtml}
-                            ${historyIconHtml}
-                            ${rowTotalHtml}
-                        </div>
+                        ${facturaMiniHtml}
+                        ${histMiniHtml}
+                        <button type="button" class="dl-link-btn" onclick="v8_verInfoEscandallo('${p.id}')">
+                            <span class="material-icons-round" style="font-size:15px;">info</span> Ver ficha completa / Escandallo
+                        </button>
                     </div>
                 `;
+            }
 
-            } else {
-                // SI ES TRABAJADOR
-                row.className = rowClass + " v8-row-simple";
+            const sugDrawerBtn = (sugVal > 0 && !p.esManual)
+                ? `<button type="button" class="dl-drawer-chip sug-apply" onclick="v8_setQty('${p.id}', ${sugVal})">Usar sugerencia (${sugVal})</button>`
+                : '';
 
-                row.innerHTML = `
-                    <div class="v8-prod-info">
-                        <span class="v8-star ${isFav ? 'fav' : ''}" onclick="toggleFav('${p.id}')">★</span>
-                        <div class="v8-text-col">
-                            <div class="v8-name-row" style="display:flex; align-items:center">
-                                <div class="v8-prod-name">${escapeHtml(p.nombre)}</div>
-                                <span class="material-icons-round v8-note-icon ${hasNote}" id="note_${p.id}" onclick="v8_editarNota('${p.id}', '${p.nombre.replace(/'/g, "")}')">edit</span>
-                            </div>
-                            ${idealBadgeHtml}
-                            ${agoraMetaHtml}
-                            ${warnHtml}
-                            <div style="display:flex; align-items:center; margin-top:4px;">
-                                <span class="v8-prod-unit">${p.unidad || ''}</span>
-                            </div>
+            row.innerHTML = `
+                <div class="dl-card-main" onclick="v8_toggleExpand('${p.id}')">
+                    <div class="dl-card-info">
+                        <div class="dl-name-line">
+                            <span class="v8-prod-name">${escapeHtml(p.nombre)}</span>
+                            ${isFav ? '<span class="dl-dot fav" title="Favorito"></span>' : ''}
+                            ${noteVal ? '<span class="dl-dot note" title="Con nota"></span>' : ''}
                         </div>
+                        <div class="dl-subline">
+                            <span class="v8-prod-unit">${escapeHtml(p.unidad || '')}</span>
+                            ${refPillHtml ? `<span class="dl-sep">·</span>${refPillHtml}` : ''}
+                        </div>
+                        <div id="warn_${p.id}"></div>
                     </div>
                     ${controlAreaHtml}
-                `;
-            }
+                </div>
+                <div class="dl-card-drawer" onclick="event.stopPropagation()">
+                    <div class="dl-drawer-actions">
+                        <button type="button" class="dl-drawer-chip ${isFav ? 'fav-active' : ''}" onclick="toggleFav('${p.id}')">
+                            ${isFav ? '★ En favoritos' : '☆ Marcar favorito'}
+                        </button>
+                        ${sugDrawerBtn}
+                    </div>
+                    <input type="text" class="dl-note-input" placeholder="Añadir nota opcional para este producto..." value="${escapeHtml(noteVal)}" onchange="v8_guardarNotaInline('${p.id}', this.value)">
+                    ${adminDrawerHtml}
+                </div>
+            `;
 
             catContainer.appendChild(row);
             v8_aplicarAvisoFila(p.id, qty, row);
         });
+
         wrapper.appendChild(catContainer);
     });
 
-    // Botón Asistente IA al fondo después del último producto
-    const footHtml = typeof getAssistantFooterHtml === 'function' ? getAssistantFooterHtml() : '';
-    if (footHtml) {
-        const footerDiv = document.createElement("div");
-        footerDiv.innerHTML = footHtml;
-        if (footerDiv.firstElementChild) {
-            wrapper.appendChild(footerDiv.firstElementChild);
-        }
-    }
-    document.getElementById("v8-totalCount").innerText = Object.keys(cart).length;
+    v8_actualizarDockSummary();
 }
 
 function v8_toggleCat(cid) {
@@ -1357,7 +1441,7 @@ function v8_toggleCat(cid) {
     const head = document.getElementById(`head_${cid}`);
     if (el) {
         if (el.style.display === 'none') {
-            el.style.display = 'block';
+            el.style.display = 'flex';
             v8_cat_status[cid] = true;
             if (head) head.classList.remove('collapsed');
         } else {
@@ -1367,8 +1451,7 @@ function v8_toggleCat(cid) {
         }
     }
 }
-function v8_toggleFiltro(f) { haptic('light'); v8_filter = (v8_filter === f) ? 'todos' : f; v8_renderTabla(); }
-function v8_toggleExpansion() { haptic('light'); v8_expanded = !v8_expanded; v8_renderTabla(); }
+function v8_toggleFiltro(f) { v8_setFiltro(v8_filter === f ? 'todos' : f); }
 
 function v8_aplicarSugerenciaGestionRail() {
     if (!gestionRailSug || !Array.isArray(gestionRailSug.lineas)) return;
@@ -1718,12 +1801,13 @@ function guardarPedidoFinal() {
     haptic();
     if (Object.keys(cart).length === 0) {
         showToast("⚠️ El pedido está vacío", "warning");
-        return;
+        return Promise.resolve(false);
     }
 
-    const btn = document.querySelector('.v8-send-btn');
+    const btn = document.getElementById('v8-send-btn');
+    const origHtml = btn ? btn.innerHTML : '';
     if (btn) {
-        btn.innerText = "...";
+        btn.innerText = "Guardando...";
         btn.disabled = true;
     }
     const ahora = new Date();
@@ -1772,12 +1856,12 @@ function guardarPedidoFinal() {
         }
     }
 
-    db.collection("pedidos").doc(id).set({
+    return db.collection("pedidos").doc(id).set({
         id_unico: id,
         usuario: userName,
         email: currentUser,
         proveedor: currentProv,
-        fecha: firebase.firestore.FieldValue.serverTimestamp(), 
+        fecha: firebase.firestore.FieldValue.serverTimestamp(),
         fecha_corta: d,
         dia_semana: diasSemana[ahora.getDay()],
         dia_semana_num: diaNum,
@@ -1803,22 +1887,24 @@ function guardarPedidoFinal() {
         if (!navigator.onLine) {
             showToast("📴 Guardado OFFLINE. Se subirá al recuperar conexión.", "info", 4000);
         } else {
-            showToast("✅ Pedido enviado y guardado en Historial", "success", 3500);
+            showToast("✅ Pedido guardado en Historial", "success", 3500);
         }
         if (btn) {
-            btn.innerText = "¡ENVIADO!";
+            btn.innerHTML = '<span>¡Guardado!</span>';
             setTimeout(() => {
-                btn.innerText = "ENVIAR";
-                btn.disabled = false;
-            }, 2000);
+                btn.innerHTML = origHtml || '<span>Enviar pedido</span><span class="material-icons-round" style="font-size:18px;">send</span>';
+                btn.disabled = Object.keys(cart).length === 0;
+            }, 1800);
         }
+        return true;
     }).catch(e => {
         haptic('error');
-        showToast("❌ Error al enviar: " + e.message, "error", 4000);
+        showToast("❌ Error al guardar: " + e.message, "error", 4000);
         if (btn) {
-            btn.innerText = "ENVIAR";
+            btn.innerHTML = origHtml || '<span>Enviar pedido</span><span class="material-icons-round" style="font-size:18px;">send</span>';
             btn.disabled = false;
         }
+        return false;
     });
 }
 
@@ -2771,10 +2857,6 @@ async function forceUpdate(newVersion) {
     }, 1200);
 }
 
-// --- ARRANQUE DE LA APP ---
-// (Esto es vital, si no está, la app no hace nada)
-iniciarApp();
-
 // Función para ver detalle desde el Dashboard (Pantalla Principal)
 async function v8_verDetalleDesdeDashboard_v2(idUnique) {
     haptic();
@@ -2831,8 +2913,9 @@ function v8_renderSkeleton() {
 window.cerrarSesion = cerrarSesion;
 window.v8_cambiarProveedor = v8_cambiarProveedor;
 window.v8_filtrarProductos = v8_filtrarProductos;
+window.v8_limpiarBusqueda = v8_limpiarBusqueda;
+window.v8_setFiltro = v8_setFiltro;
 window.v8_toggleFiltro = v8_toggleFiltro;
-window.v8_toggleExpansion = v8_toggleExpansion;
 window.v8_borrarBorrador = v8_borrarBorrador;
 window.v8_anadirManual = v8_anadirManual;
 window.v8_getNombreManual = v8_getNombreManual;
@@ -2853,12 +2936,18 @@ window.v9_borrarPedidoActual = v9_borrarPedidoActual;
 window.v8_eliminarPedidoHistorial = v8_eliminarPedidoHistorial;
 window.v8_verDetalleDesdeDashboard = v8_verDetalleDesdeDashboard_v2;
 window.toggleFav = toggleFav;
-window.v8_editarNota = v8_editarNota;
+window.v8_guardarNotaInline = v8_guardarNotaInline;
+window.v8_toggleExpand = v8_toggleExpand;
+window.v8_abrirSheet = v8_abrirSheet;
+window.v8_cerrarSheet = v8_cerrarSheet;
+window.v8_abrirHojaEnvio = v8_abrirHojaEnvio;
+window.v8_confirmarEnvio = v8_confirmarEnvio;
+window.v8_stepQty = v8_stepQty;
+window.v8_toggleModoEntrada = v8_toggleModoEntrada;
 window.v8_actualizarPesoProducto = v8_actualizarPesoProducto;
 window.v8_actualizarPrecioProducto = v8_actualizarPrecioProducto;
 window.v8_verHistorialPrecios = v8_verHistorialPrecios;
 window.v8_verInfoEscandallo = v8_verInfoEscandallo;
-window.v8_actualizarIVAProducto = v8_actualizarIVAProducto;
 window.v8_setQty = v8_setQty;
 window.v8_toggleCat = v8_toggleCat;
 window.v8_verDetalleHistorial = v8_verDetalleHistorial;
@@ -2867,320 +2956,5 @@ window.v9_abrirProveedorResumen = v9_abrirProveedorResumen;
 window.v9_toggleCheck = v9_toggleCheck;
 window.v8_entrarModoLector = v8_entrarModoLector;
 window.v9_salirModoLector = v9_salirModoLector;
-
-// === HERRAMIENTAS DEL LECTOR (FAB + CALCULADORA + COMPARADOR) ===
-
-// Estado de la calculadora
-let calcExpression = "";
-let calcResult = 0;
-let calcHistory = JSON.parse(localStorage.getItem("rail_calc_history") || "[]");
-let unitHistory = JSON.parse(localStorage.getItem("rail_unit_history") || "[]");
-
-// Toggle FAB Speed Dial
-function toggleToolsFab() {
-    haptic();
-    const fab = document.getElementById("toolsFab");
-    const icon = document.getElementById("toolsFabIcon");
-    if (!fab || !icon) return;
-    fab.classList.toggle("open");
-    icon.textContent = fab.classList.contains("open") ? "close" : "build";
-}
-
-// Abrir/Cerrar Calculadora
-function openCalculator() {
-    haptic();
-    toggleToolsFab();
-    document.getElementById("modalCalculadora").classList.add("active");
-    renderCalcHistory();
-}
-
-function closeCalculator() {
-    document.getElementById("modalCalculadora").classList.remove("active");
-}
-
-// Funciones de la Calculadora
-function calcNum(n) {
-    haptic('light');
-    if (calcExpression === "0" && n !== ".") calcExpression = "";
-    calcExpression += n;
-    updateCalcDisplay();
-}
-
-function calcOp(op) {
-    haptic('light');
-    if (calcExpression === "") calcExpression = "0";
-    const lastChar = calcExpression.slice(-1);
-    if (["+", "-", "*", "/"].includes(lastChar)) {
-        calcExpression = calcExpression.slice(0, -1);
-    }
-    calcExpression += op;
-    updateCalcDisplay();
-}
-
-function calcClear() {
-    haptic();
-    calcExpression = "";
-    calcResult = 0;
-    updateCalcDisplay();
-}
-
-function calcBackspace() {
-    haptic('light');
-    calcExpression = calcExpression.slice(0, -1);
-    updateCalcDisplay();
-}
-
-function calcPercent() {
-    haptic('light');
-    try {
-        const val = eval(calcExpression);
-        calcExpression = String(val / 100);
-        updateCalcDisplay();
-    } catch (e) { }
-}
-
-function calcEquals() {
-    haptic('success');
-    try {
-        const original = calcExpression;
-        calcResult = eval(calcExpression);
-        // Redondear a 2 decimales
-        calcResult = Math.round(calcResult * 100) / 100;
-        
-        // Guardar en historial
-        const displayOp = original
-            .replace(/\*/g, "×")
-            .replace(/\//g, "÷")
-            .replace(/-/g, "−");
-        calcHistory.unshift({ expr: displayOp, result: calcResult });
-        if (calcHistory.length > 10) calcHistory.pop();
-        localStorage.setItem("rail_calc_history", JSON.stringify(calcHistory));
-        
-        calcExpression = String(calcResult);
-        updateCalcDisplay();
-        renderCalcHistory();
-    } catch (e) {
-        document.getElementById("calcDisplay").textContent = "Error";
-    }
-}
-
-function updateCalcDisplay() {
-    const display = document.getElementById("calcDisplay");
-    const formatted = calcExpression
-        .replace(/\*/g, "×")
-        .replace(/\//g, "÷")
-        .replace(/-/g, "−");
-    display.textContent = formatted || "0";
-}
-
-function renderCalcHistory() {
-    const list = document.getElementById("calcHistoryList");
-    if (calcHistory.length === 0) {
-        list.innerHTML = '<div style="color:#999; font-size:12px">Sin historial</div>';
-        return;
-    }
-    list.innerHTML = calcHistory.map(h => `
-        <div class="calc-history-item">
-            <span>${h.expr}</span>
-            <span class="calc-history-result">= ${h.result}</span>
-        </div>
-    `).join("");
-}
-
-function copyCalcResult() {
-    haptic('success');
-    const result = calcExpression || "0";
-    navigator.clipboard.writeText(result).then(() => {
-        alert("📋 Copiado: " + result);
-    });
-}
-
-// === COMPARADOR €/UNIDAD ===
-
-function openUnitCalculator() {
-    haptic();
-    toggleToolsFab();
-    document.getElementById("modalUnitCalc").classList.add("active");
-    renderUnitHistory();
-}
-
-function closeUnitCalculator() {
-    document.getElementById("modalUnitCalc").classList.remove("active");
-}
-
-function calculateUnitPrice() {
-    const price = parseFloat(document.getElementById("unitPrice").value);
-    const qty = parseFloat(document.getElementById("unitQty").value);
-    const unit = document.getElementById("unitType").value;
-    const resultDiv = document.getElementById("unitResult");
-    
-    if (isNaN(price) || isNaN(qty) || qty <= 0 || price <= 0) {
-        resultDiv.innerHTML = '';
-        return;
-    }
-    
-    // Convertir a unidad base (kg o L)
-    let baseQty = qty;
-    let baseUnit = unit;
-    let fractionUnit = "";
-    let fractionQty = 100;
-    
-    switch (unit) {
-        case "g":
-            baseQty = qty / 1000;
-            baseUnit = "kg";
-            fractionUnit = "100g";
-            break;
-        case "ml":
-            baseQty = qty / 1000;
-            baseUnit = "L";
-            fractionUnit = "100ml";
-            break;
-        case "cl":
-            baseQty = qty / 100;
-            baseUnit = "L";
-            fractionUnit = "100ml";
-            fractionQty = 100;
-            break;
-        case "kg":
-            fractionUnit = "100g";
-            break;
-        case "L":
-            fractionUnit = "100ml";
-            break;
-        case "ud":
-            fractionUnit = "";
-            break;
-    }
-    
-    const pricePerBase = price / baseQty;
-    const priceRounded = Math.round(pricePerBase * 100) / 100;
-    
-    let secondaryHtml = "";
-    if (fractionUnit && baseUnit !== "ud") {
-        const priceFraction = pricePerBase / 10;
-        secondaryHtml = `<div class="unit-result-secondary">📦 ${priceFraction.toFixed(2)} €/${fractionUnit}</div>`;
-    }
-    
-    resultDiv.innerHTML = `
-        <div class="unit-result-main">💰 ${priceRounded.toFixed(2)} €/${baseUnit}</div>
-        ${secondaryHtml}
-    `;
-}
-
-function copyUnitResult() {
-    haptic('success');
-    const resultDiv = document.getElementById("unitResult");
-    const mainResult = resultDiv.querySelector(".unit-result-main");
-    if (mainResult) {
-        const text = mainResult.textContent.replace("💰 ", "");
-        navigator.clipboard.writeText(text).then(() => {
-            alert("📋 Copiado: " + text);
-        });
-    }
-}
-
-function saveUnitCalc() {
-    haptic('success');
-    const price = parseFloat(document.getElementById("unitPrice").value);
-    const qty = parseFloat(document.getElementById("unitQty").value);
-    const unit = document.getElementById("unitType").value;
-    
-    if (isNaN(price) || isNaN(qty) || qty <= 0 || price <= 0) {
-        alert("Introduce datos válidos primero");
-        return;
-    }
-    
-    // Calcular precio base
-    let baseQty = qty;
-    let baseUnit = unit;
-    
-    switch (unit) {
-        case "g": baseQty = qty / 1000; baseUnit = "kg"; break;
-        case "ml": baseQty = qty / 1000; baseUnit = "L"; break;
-        case "cl": baseQty = qty / 100; baseUnit = "L"; break;
-    }
-    
-    const pricePerBase = (price / baseQty).toFixed(2);
-    
-    unitHistory.unshift({
-        desc: `${qty}${unit} × ${price.toFixed(2)}€`,
-        result: `${pricePerBase} €/${baseUnit}`
-    });
-    
-    if (unitHistory.length > 10) unitHistory.pop();
-    localStorage.setItem("rail_unit_history", JSON.stringify(unitHistory));
-    
-    renderUnitHistory();
-    
-    // Limpiar campos
-    document.getElementById("unitPrice").value = "";
-    document.getElementById("unitQty").value = "";
-    document.getElementById("unitResult").innerHTML = '';
-    
-    alert("✅ Guardado en historial");
-}
-
-function renderUnitHistory() {
-    const list = document.getElementById("unitHistoryList");
-    if (unitHistory.length === 0) {
-        list.innerHTML = '<div style="color:#999; font-size:12px">Sin historial</div>';
-        return;
-    }
-    list.innerHTML = unitHistory.map(h => `
-        <div class="unit-history-item">
-            <div class="unit-hist-desc">${h.desc}</div>
-            <div class="unit-hist-result">→ ${h.result}</div>
-        </div>
-    `).join("");
-}
-
-// --- UTILIDADES DE MANTENIMIENTO ---
-async function v8_limpiarCacheSystem() {
-    if(!confirm("⚠️ ¿BORRAR TODA LA CACHÉ Y DATOS LOCALES?\n\nEsto solucionará problemas de sincronización en este PC, pero tendrás que volver a iniciar sesión.")) return;
-    
-    try {
-        // 1. Desregistrar Service Workers
-        if ('serviceWorker' in navigator) {
-            const regs = await navigator.serviceWorker.getRegistrations();
-            for(let r of regs) await r.unregister();
-        }
-        
-        // 2. Limpiar Caché de la API de Caches
-        if ('caches' in window) {
-            const keys = await caches.keys();
-            for(let k of keys) await caches.delete(k);
-        }
-
-        // 3. Finalizar Firestore y limpiar persistencia
-        // (Intentamos hacerlo elegante)
-        await db.terminate();
-        await db.clearPersistence();
-
-        alert("✅ Caché técnica borrada. Reiniciando App...");
-        window.location.reload(true);
-    } catch (e) {
-        alert("Error limpiando: " + e.message);
-        window.location.reload(true);
-    }
-}
-
-// Exportar funciones de herramientas al scope global
-window.toggleToolsFab = toggleToolsFab;
-window.openCalculator = openCalculator;
-window.closeCalculator = closeCalculator;
-window.calcNum = calcNum;
-window.calcOp = calcOp;
-window.calcClear = calcClear;
-window.calcBackspace = calcBackspace;
-window.calcPercent = calcPercent;
-window.calcEquals = calcEquals;
-window.copyCalcResult = copyCalcResult;
-window.openUnitCalculator = openUnitCalculator;
-window.closeUnitCalculator = closeUnitCalculator;
-window.calculateUnitPrice = calculateUnitPrice;
-window.copyUnitResult = copyUnitResult;
-window.saveUnitCalc = saveUnitCalc;
-window.v8_limpiarCacheSystem = v8_limpiarCacheSystem;
 window.v8_cambiarModoEntrada = v8_cambiarModoEntrada;
 window.v8_setInventory = v8_setInventory;
