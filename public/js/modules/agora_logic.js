@@ -179,19 +179,29 @@ export function resolverFactorEnvase(prod, match) {
         }
     } else {
         // match.tipo === 'ingrediente': buscar magnitud en g/ml/kg/L/cl
+        const packMatch = String(prod.unidad || '').match(/(?:caja|pack|paquete|bolsa|bandeja)\s*(?:de\s*)?(\d+)\b/i);
+        const packCount = packMatch ? parseInt(packMatch[1], 10) : 1;
+
         const magRe = /(\(\s*)?(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gr|gramos?|l|litros?|cl|ml)\b(\s*\))?/gi;
         let m;
         let firstValid = 0;
         let parenTotal = 0;
         while ((m = magRe.exec(texto)) !== null) {
-            const valGml = convertToBaseGml(parseNumberSafe(m[2]), m[3]);
-            if (valGml <= 0) continue;
+            const rawValGml = convertToBaseGml(parseNumberSafe(m[2]), m[3]);
+            if (rawValGml <= 0) continue;
             const enParentesis = Boolean(m[1] && m[4]);
-            // Regla anti-error: en contenedores, ignorar formatos individuales < 500 g/ml si no van entre paréntesis como total
-            if (esContenedor && valGml < 500 && !enParentesis) continue;
-            if (enParentesis && esContenedor && valGml >= 500 && !parenTotal) {
-                parenTotal = valGml;
+
+            // Peso total explícito entre paréntesis en contenedores (ej. "(6 kg)" en "Caja 69 uds (6 kg)")
+            if (enParentesis && esContenedor && rawValGml >= 500) {
+                if (!parenTotal) parenTotal = rawValGml;
+                continue;
             }
+
+            // Si hay multiplicador explícito en unidad (ej. "Caja 12" + "1 L" -> 12000 ml)
+            const valGml = (!enParentesis && packCount > 1) ? (packCount * rawValGml) : rawValGml;
+
+            // Regla anti-error: en contenedores sin packCount > 1, ignorar formatos individuales < 500 g/ml si no van entre paréntesis
+            if (esContenedor && packCount <= 1 && valGml < 500 && !enParentesis) continue;
             if (!firstValid) firstValid = valGml;
         }
         if (parenTotal > 0) return parenTotal;
@@ -337,9 +347,9 @@ export function calcularInsightsProveedor(products, proveedor, orderDocs = []) {
             const rawIdeal = mediaDiaria * diasProxCompra * 1.15;
             let idealEnvases = rawIdeal <= 0.15 ? 0 : Math.max(1, Math.ceil(rawIdeal));
 
-            // Sugerencia directa: bultos enteros hacia arriba si supera 0.25 bultos
+            // Sugerencia directa: redondeo al bulto entero más cercano si supera 0.25 bultos
             const baseDirecta = (desdeUltimoEnv !== null) ? desdeUltimoEnv : qty7dEnv;
-            let sugeridoEnvases = baseDirecta <= 0.25 ? 0 : Math.ceil(baseDirecta);
+            let sugeridoEnvases = baseDirecta <= 0.25 ? 0 : Math.max(1, Math.round(baseDirecta));
 
             // Tope de cordura frente a compras reales de facturas (6 meses = ~26 semanas)
             let desfaseEscandallo = false;

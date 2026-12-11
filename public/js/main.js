@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.1.0';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.1.0';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.1.0';
-import { db, auth } from './modules/firebase-init.js?v=13.1.0';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.1.0';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.1.0';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.1.0';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.1.1';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.1.1';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.1.1';
+import { db, auth } from './modules/firebase-init.js?v=13.1.1';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.1.1';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.1.1';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.1.1';
 
 
 
