@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.0.1';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.0.1';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.0.1';
-import { db, auth } from './modules/firebase-init.js?v=13.0.1';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.0.1';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.0.1';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.0.1';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.0.2';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.0.2';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.0.2';
+import { db, auth } from './modules/firebase-init.js?v=13.0.2';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.0.2';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.0.2';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.0.2';
 
 
 
@@ -847,12 +847,17 @@ async function v8_confirmarEnvio(canal) {
     btns.forEach(b => { b.disabled = true; });
 
     try {
+        // Construir el texto resumen ANTES de que guardarPedidoFinal() limpie el carrito
+        const textoResumen = (canal === 'whatsapp' || canal === 'email')
+            ? v8_generarTextoResumen()
+            : null;
+
         // REGLA CRÍTICA: Guardar siempre en Firestore primero antes de abrir WhatsApp o Email
         const guardado = await guardarPedidoFinal();
         if (!guardado) return;
         v8_cerrarSheet('sendSheet');
         if (canal === 'whatsapp' || canal === 'email') {
-            v8_compartir(canal);
+            v8_compartir(canal, textoResumen);
         }
     } finally {
         btns.forEach(b => { b.disabled = false; });
@@ -1750,10 +1755,10 @@ function v8_calcularSugerenciasBackground() {
         }).catch(e => { console.warn("Error en cálculo adaptativo de sugerencias:", e); });
 }
 
-function v8_compartir(metodo) {
+function v8_compartir(metodo, textoPrecalculado = null) {
     haptic();
-    if (Object.keys(cart).length === 0) return alert("El pedido está vacío.");
-    const texto = v8_generarTextoResumen();
+    if (!textoPrecalculado && Object.keys(cart).length === 0) return alert("El pedido está vacío.");
+    const texto = textoPrecalculado || v8_generarTextoResumen();
 
     if (metodo === 'whatsapp') {
         const storageKey = `rail_contact_wa_${currentProv}`;
@@ -1868,16 +1873,37 @@ function guardarPedidoFinal() {
         items: cart,
         notas: cartNotes
     }, { merge: true }).then(() => {
-        if (currentProv) {
-            db.collection("borradores").doc(currentProv).update({
-                revisadoPorUsuario: firebase.firestore.FieldValue.delete()
-            }).catch(() => {});
+        // Cancelar cualquier escritura pendiente del borrador
+        if (writeDebounceTimer) {
+            clearTimeout(writeDebounceTimer);
+            writeDebounceTimer = null;
         }
+
+        // Resetear carrito y notas en memoria
+        cart = {};
+        cartNotes = {};
+        inventoryCounts = {};
+
+        // Vaciar inmediatamente borradores/{proveedor} en Firestore
+        if (currentProv) {
+            db.collection("borradores").doc(currentProv).set({
+                items: {},
+                notas: {},
+                revisadoPorUsuario: false,
+                lastUpdate: firebase.firestore.FieldValue.serverTimestamp(),
+                user: userName
+            }, { merge: true }).catch(err => console.warn("Aviso vaciando borrador tras envío:", err));
+        }
+
+        // Refrescar UI a 0 ítems
+        v8_renderTabla();
+        v8_actualizarDockSummary();
+
         haptic('success');
         if (!navigator.onLine) {
             showToast("📴 Guardado OFFLINE. Se subirá al recuperar conexión.", "info", 4000);
         } else {
-            showToast("✅ Pedido guardado en Historial", "success", 3500);
+            showToast("✅ Pedido guardado en Historial y borrador vaciado", "success", 3500);
         }
         if (btn) {
             btn.innerHTML = '<span>¡Guardado!</span>';
@@ -2165,36 +2191,6 @@ function v8_copiarTextoHistorial() {
     }).catch(err => {
         showToast("No se pudo copiar automáticamente", "error");
     });
-}
-
-function v8_cargarPedidoHistorial() {
-    if (!currentHistoryPedido) return;
-    const provSelect = document.getElementById("v8-proveedor");
-    provSelect.value = currentHistoryPedido.proveedor;
-
-    if (provSelect.value !== currentHistoryPedido.proveedor) {
-        showToast("⚠️ No tienes acceso a este proveedor o no existe en tu lista", "warning");
-        return;
-    }
-
-    if (!confirm("⚠️ ¿Quieres CARGAR estos productos en tu lista actual?\n\nSe sobreescribirá lo que tengas ahora mismo en el borrador.")) return;
-
-    v8_cambiarProveedor();
-
-    setTimeout(() => {
-        cart = { ...currentHistoryPedido.items };
-        cartNotes = { ...currentHistoryPedido.notas };
-
-        v8_renderTabla();
-        v8_escribirEnBorrador();
-
-        const modalDet = document.getElementById("modalDetallePedido");
-        if (modalDet) {
-            modalDet.style.display = "";
-            modalDet.classList.remove("active");
-        }
-        showToast("✅ Pedido cargado correctamente", "success");
-    }, 500);
 }
 
 // --- MODO LECTOR (VISUAL) ---
@@ -2911,7 +2907,6 @@ window.v8_historialSimple = v8_historialSimple;
 window.v8_compartir = v8_compartir;
 window.guardarPedidoFinal = guardarPedidoFinal;
 window.v8_copiarTextoHistorial = v8_copiarTextoHistorial;
-window.v8_cargarPedidoHistorial = v8_cargarPedidoHistorial;
 window.v9_volverInicio = v9_volverInicio;
 window.v9_abrirModalCompartir = v9_abrirModalCompartir;
 window.cerrarModalCompartirLector = cerrarModalCompartirLector;

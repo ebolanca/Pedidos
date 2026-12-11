@@ -1316,7 +1316,6 @@ body.offline { padding-top: 36px; }
 }
 
 .btn-copy { background: var(--accent); color: #FFFFFF; }
-.btn-reload { background: var(--success); color: #FFFFFF; }
 
 /* === MODO LECTOR (v9) === */
 .btn-logout-pill {
