@@ -2,7 +2,7 @@
 
 ## 1. Identidad y Entorno Exacto
 
-- **Estado:** Activo (`v13.4.5`)
+- **Estado:** Activo (`v13.4.6`)
 - **Última actualización:** 2026-12-14
 - **Propósito:** PWA de pedidos a proveedores y gestión de catálogo para Cafetería El Raíl, con interfaz **Daylight / Light-First**, Modo Lector dual (`48 h`), conteo ciego selectivo, panel Admin y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
 - **Stack:** HTML/CSS/JS Vanilla + PWA (`public/sw.js`) + Firebase (`hosting` → `public/`, `firestore.rules`) + scripts Node (`firebase-admin`, `ssh2`).
@@ -43,7 +43,7 @@
 | Firestore `pedidos` y `conteos_stock` (`0` docs) | `public/js/main.js` | Modo Lector (`48 h`, agrupación virtual por proveedor con suma + desglose `1 + 1` y borrador aparte), `GestionRail` (`isGestionRail()`) | ID único con hora (`YYYY-MM-DD_HHmmss_Prov_User_rnd`, siempre `create`); `lector_dismissed_orders` y `lector_check_{prov}_{dia}_{prodId}` en `localStorage`; `conteos_stock` piloto ciego (`0` docs aún). |
 | Firestore `sugerencias/*` (`22` docs, `11` con líneas) | `GestionRail` (`isGestionRail()`) | `public/js/main.js` (`v8_cargarSugerenciaGestionRail`) | Sugerencias de reposición por proveedor (`lineas`, `para`, `orientativo`). |
 | Firestore `agora_consumo/*` y `agora_consumo_diario/*` | `pedidos-agora-sync` (OMEN) | `public/js/modules/agora_logic.js`, `GestionRail` | Consumo real en solo lectura desde Ágora TPV (`resumen_actual`: `209` ingredientes, `ultimos_30_dias`). |
-| Firestore `system/config` | `scripts/sync_version.js` (único escritor de `version`) + `admin.js` (solo `lastSyncMonday`/`lastSyncDate`) | `public/js/main.js`, `public/js/admin.js` | Versión activa (`13.4.5`, SemVer mayor-que en `initVersionWatcher` + bootstrap `version.json` con máx 3 reintentos). Colección `asistente_pedidos_logs` cerrada. |
+| Firestore `system/config` | `scripts/sync_version.js` (único escritor de `version`) + `admin.js` (solo `lastSyncMonday`/`lastSyncDate`) | `public/js/main.js`, `public/js/admin.js` | Versión activa (`13.4.6`, SemVer mayor-que en `initVersionWatcher` + bootstrap `version.json` con máx 3 reintentos). Colección `asistente_pedidos_logs` cerrada. |
 
 ## 4. Comandos Operativos Validados
 
@@ -81,7 +81,7 @@ ssh omen "pm2 logs pedidos-agora-sync --lines 30 --nostream"
 
 ## 6. Estado Actual y Deuda Técnica Abierta
 
-- [x] `v13.4.5` desplegada en `pedidos-rail-app-2025-87f2c` (eliminada regresión de `CLIENT_VERSION` en `admin.js`, único escritor de `system/config.version` = `scripts/sync_version.js` con verificación post-sync de 0 restos; retirados todos los botones manuales de caché; guarda anti-bucle unificada de máx 3 intentos / 15 s y watchdog automático `8 s`; imports `?v=` en `public/js/modules/*.js`; corregidos `.agent/workflows/{deploy,rules,version}.md` y discrepancias de `ESTADO_PROYECTO.md`); `main` limpio y sincronizado entre MSI y OMEN (`pedidos-agora-sync` online).
+- [x] `v13.4.6` desplegada en `pedidos-rail-app-2025-87f2c` (arreglada auto-detección de `precioPorUnidadBase` en `admin.js`: renombrado `precioUnitarioSinIva` → `precioKgSinIva` en `ejecutarAplicarCambiosPrecios` y `sincronizarEscandalloSilencioso`; `274` productos con `escandalloInfo.precioKgSinIva` y `precioPorUnidadBase !== true`, `0` falsos positivos en simulación y `21` ya marcados intactos); `main` limpio y sincronizado entre MSI y OMEN (`pedidos-agora-sync` online).
 - [ ] Revisar los primeros registros reales en `conteos_stock` tras el piloto de los `11` productos críticos con `conteoCiego: true`.
 - [ ] Conectar `Horarios/public-app/whatsapp-bot/pedidos_reminder.js` a `diasPedido`, `avisarA` y `revisadoPorUsuario`, y retirar la copia obsoleta `Pedidos/scripts/pedidos_reminder.js`.
 - [ ] Completar manualmente `formatoEnvase` en `admin.html` para productos activos del Grupo C.

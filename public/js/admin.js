@@ -1,5 +1,5 @@
 /* public/js/admin.js - Gestor de Catálogo y Parámetros optimizado para móviles */
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.5';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.6';
 
 // Inicializar Firebase
 if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
@@ -2304,7 +2304,7 @@ async function ejecutarAplicarCambiosPrecios() {
                 const isContainerU = /\b(saco|caja|paquete|bolsa|garrafa|bandeja|pack|cart[oó]n)\b/i.test(p.unidad || '');
                 const escCant = parseFloat(String(item.escandalloInfo.cantidad || '').replace(',', '.')) || 0;
                 if (isContainerU && /\b(kg|kilo|litro|^l$)\b/.test(escU) && escCant > 1 && p.precioPorUnidadBase === undefined) {
-                    const pUnit = parseFloat(item.escandalloInfo.precioUnitarioSinIva) || 0;
+                    const pUnit = parseFloat(item.escandalloInfo.precioKgSinIva) || 0;
                     if (pUnit > 0 && Math.abs(parseFloat(item.nuevoPrecio) - pUnit) < 0.05) {
                         updateData.precioPorUnidadBase = true;
                         p.precioPorUnidadBase = true;
@@ -2411,7 +2411,7 @@ async function sincronizarEscandalloSilencioso(lunesStr) {
                     const isContainerU = /\b(saco|caja|paquete|bolsa|garrafa|bandeja|pack|cart[oó]n)\b/i.test(p.unidad || '');
                     const escCant = parseFloat(String(item.escandalloInfo.cantidad || '').replace(',', '.')) || 0;
                     if (isContainerU && /\b(kg|kilo|litro|^l$)\b/.test(escU) && escCant > 1 && p.precioPorUnidadBase === undefined) {
-                        const pUnit = parseFloat(item.escandalloInfo.precioUnitarioSinIva) || 0;
+                        const pUnit = parseFloat(item.escandalloInfo.precioKgSinIva) || 0;
                         if (pUnit > 0 && Math.abs(parseFloat(item.nuevoPrecio) - pUnit) < 0.05) {
                             updateData.precioPorUnidadBase = true;
                             p.precioPorUnidadBase = true;
