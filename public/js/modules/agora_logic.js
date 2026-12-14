@@ -4,8 +4,8 @@
    compra, enfriamiento de no-trazables y avisos visuales.
    ============================================================= */
 
-import { db } from './firebase-init.js';
-import { HOLIDAY_PROVIDERS } from './holiday_alerts.js';
+import { db } from './firebase-init.js?v=13.4.5';
+import { HOLIDAY_PROVIDERS } from './holiday_alerts.js?v=13.4.5';
 
 let _cachePromise = null;
 let _resumenActual = null;

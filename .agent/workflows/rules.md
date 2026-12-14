@@ -1,21 +1,11 @@
 ---
-description: Desplegar reglas de seguridad de Firestore
+description: Desplegar reglas de seguridad de Firestore (acotado al proyecto Pedidos)
 ---
 
 # Deploy Rules
 
-Sube el archivo `firestore.rules` a Firebase para aplicar los cambios de seguridad.
-
-## Uso
-
-Ejecuta `/rules` para desplegar las reglas.
-
-## Pasos
-
-// turbo
-
-### 1. Ejecutar deploy de rules
+Sube `firestore.rules` exclusivamente al proyecto `pedidos-rail-app-2025-87f2c`.
 
 ```bash
-firebase deploy --only firestore:rules
+firebase deploy --only firestore:rules --project pedidos-rail-app-2025-87f2c
 ```

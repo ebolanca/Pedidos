@@ -10,7 +10,7 @@ const adminPath = path.join(root, 'public', 'admin.html');
 const loginPath = path.join(root, 'public', 'login.html');
 const versionJsonPath = path.join(root, 'public', 'version.json');
 const mainJsPath = path.join(root, 'public', 'js', 'main.js');
-const firebaseInitPath = path.join(root, 'public', 'js', 'modules', 'firebase-init.js');
+const modulesDir = path.join(root, 'public', 'js', 'modules');
 const loginJsPath = path.join(root, 'public', 'js', 'login.js');
 const adminJsPath = path.join(root, 'public', 'js', 'admin.js');
 const saPath = path.join(root, 'pedidos-service-account.json');
@@ -92,19 +92,60 @@ async function syncVersion() {
         }
     }
 
-    // 4. Actualizar imports con query param en módulos JS
-    for (const [label, jsPath] of [
+    // 4. Actualizar imports con query param en módulos JS (incluidos public/js/modules/*.js)
+    const jsTargets = [
         ['public/js/main.js', mainJsPath],
-        ['public/js/modules/firebase-init.js', firebaseInitPath],
         ['public/js/login.js', loginJsPath],
         ['public/js/admin.js', adminJsPath]
-    ]) {
+    ];
+    if (fs.existsSync(modulesDir)) {
+        for (const file of fs.readdirSync(modulesDir)) {
+            if (file.endsWith('.js')) {
+                jsTargets.push([`public/js/modules/${file}`, path.join(modulesDir, file)]);
+            }
+        }
+    }
+    for (const [label, jsPath] of jsTargets) {
         if (fs.existsSync(jsPath)) {
             let jsContent = fs.readFileSync(jsPath, 'utf8');
-            jsContent = jsContent.replace(/\?v=[0-9.]+/g, `?v=${newVersion}`);
-            fs.writeFileSync(jsPath, jsContent, 'utf8');
-            console.log(` ✅ ${label}`);
+            const updatedJs = jsContent.replace(/\?v=[0-9.]+/g, `?v=${newVersion}`);
+            if (updatedJs !== jsContent) {
+                fs.writeFileSync(jsPath, updatedJs, 'utf8');
+                console.log(` ✅ ${label}`);
+            }
         }
+    }
+
+    // 5. Verificación estricta: cero apariciones restantes de la versión anterior en public/
+    if (currentVersion !== newVersion) {
+        const publicDir = path.join(root, 'public');
+        const escapedOld = currentVersion.replace(/\./g, '\\.');
+        const oldVerRegex = new RegExp(`(?<![0-9.])${escapedOld}(?![0-9.])`);
+        const leftovers = [];
+
+        function scanDir(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                    scanDir(full);
+                } else if (/\.(html|js|json)$/i.test(entry.name)) {
+                    const lines = fs.readFileSync(full, 'utf8').split(/\r?\n/);
+                    lines.forEach((line, idx) => {
+                        if (oldVerRegex.test(line)) {
+                            leftovers.push(`${path.relative(root, full)}:${idx + 1}: ${line.trim()}`);
+                        }
+                    });
+                }
+            }
+        }
+        scanDir(publicDir);
+
+        if (leftovers.length > 0) {
+            console.error(`❌ ERROR: Quedan apariciones de la versión anterior (${currentVersion}) en public/:`);
+            leftovers.forEach(l => console.error(`   - ${l}`));
+            process.exit(1);
+        }
+        console.log(` ✅ Verificación public/: 0 apariciones restantes de ${currentVersion}`);
     }
 
     // 6. Actualizar Firestore doc system/config

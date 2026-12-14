@@ -1,5 +1,5 @@
 /* public/js/admin.js - Gestor de Catálogo y Parámetros optimizado para móviles */
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.4';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.5';
 
 // Inicializar Firebase
 if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
@@ -120,18 +120,6 @@ async function inicializarGestor() {
                 opt.innerText = r;
                 respSelect.appendChild(opt);
             });
-        }
-
-        // --- ACTUALIZAR LA VERSIÓN DEL SISTEMA EN FIRESTORE ---
-        const CLIENT_VERSION = "13.4.3";
-        try {
-            await db.collection("system").doc("config").set({
-                version: CLIENT_VERSION,
-                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            }, { merge: true });
-            console.log("✅ Versión del sistema sincronizada con Firestore:", CLIENT_VERSION);
-        } catch (verErr) {
-            console.warn("⚠️ No se pudo sincronizar la versión del sistema en Firestore:", verErr);
         }
 
         await cargarDatos();

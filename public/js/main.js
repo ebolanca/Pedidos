@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.4';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.4';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.4';
-import { db, auth } from './modules/firebase-init.js?v=13.4.4';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.4';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.4';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.4';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.5';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.5';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.5';
+import { db, auth } from './modules/firebase-init.js?v=13.4.5';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.5';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.5';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.5';
 
 
 
@@ -3388,8 +3388,11 @@ function initVersionWatcher() {
             if (serverVersion && compareSemver(serverVersion, CURRENT_CLIENT_VERSION) > 0) {
                 console.warn("⚠️ NUEVA VERSIÓN DISPONIBLE. ACTUALIZANDO...");
                 forceUpdate(serverVersion);
-            } else if (serverVersion && serverVersion !== CURRENT_CLIENT_VERSION) {
-                 console.log("ℹ️ Versión local diferente pero no obsoleta (Probablemente más nueva). No se fuerza recarga.");
+            } else if (serverVersion) {
+                try { sessionStorage.removeItem('rail_reset_guard'); } catch (e) {}
+                if (serverVersion !== CURRENT_CLIENT_VERSION) {
+                    console.log("ℹ️ Versión local diferente pero no obsoleta (Probablemente más nueva). No se fuerza recarga.");
+                }
             }
         }
     });
@@ -3400,17 +3403,38 @@ let isForceUpdating = false;
 async function forceUpdate(newVersion) {
     if (isForceUpdating || window.__railResetting) return;
 
-    // Protección anti-bucle en iOS Safari si el navegador devuelve caché temporalmente
+    const GUARD_KEY = 'rail_reset_guard';
+    const MAX_ATTEMPTS = 3;
+    const MIN_INTERVAL_MS = 15000;
+    const verKey = String(newVersion || CURRENT_CLIENT_VERSION || 'auto');
+    let nextCount = 1;
+
+    // Protección anti-bucle: máximo 3 intentos por versión en la sesión, mínimo 15 s entre intentos
     try {
-        const prev = sessionStorage.getItem('rail_reset_guard');
+        const prev = sessionStorage.getItem(GUARD_KEY);
         if (prev) {
             const info = JSON.parse(prev);
-            if (info.v === newVersion && (Date.now() - info.t) < 15000) {
-                console.warn("⚠️ Recarga omitida por protección anti-bucle para v" + newVersion);
-                return;
+            if (info && info.v === verKey) {
+                const prevCount = parseInt(info.count, 10) || 1;
+                if (prevCount >= MAX_ATTEMPTS) {
+                    let failDiv = document.getElementById('force-update-modal');
+                    if (!failDiv) {
+                        failDiv = document.createElement('div');
+                        failDiv.id = 'force-update-modal';
+                        failDiv.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.96);z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;text-align:center;padding:24px;';
+                        document.body.appendChild(failDiv);
+                    }
+                    failDiv.innerHTML = '<div style="font-size:20px;font-weight:700;margin-bottom:8px;">No se ha podido cargar la app.</div><div style="opacity:.85;font-size:15px;max-width:320px;">Cierra esta ventana y vuelve a abrirla.</div>';
+                    return;
+                }
+                if ((Date.now() - (info.t || 0)) < MIN_INTERVAL_MS) {
+                    console.warn("⚠️ Recarga omitida por intervalo mínimo (15 s) para v" + verKey);
+                    return;
+                }
+                nextCount = prevCount + 1;
             }
         }
-        sessionStorage.setItem('rail_reset_guard', JSON.stringify({ v: newVersion, t: Date.now() }));
+        sessionStorage.setItem(GUARD_KEY, JSON.stringify({ v: verKey, count: nextCount, t: Date.now() }));
     } catch (e) {}
 
     isForceUpdating = true;

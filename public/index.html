@@ -12,11 +12,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
 
-    <link rel="stylesheet" href="css/styles.css?v=13.4.4">
+    <link rel="stylesheet" href="css/styles.css?v=13.4.5">
 
     <script>
         (function () {
-            window.__APP_VERSION__ = "13.4.4";
+            window.__APP_VERSION__ = "13.4.5";
+            var GUARD_KEY = 'rail_reset_guard';
+            var MAX_ATTEMPTS = 3;
+            var MIN_INTERVAL_MS = 15000;
             function cmpVer(a, b) {
                 var pa = String(a || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
                 var pb = String(b || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
@@ -27,26 +30,39 @@
                 }
                 return 0;
             }
-            window.__hardResetApp = function (targetVer, manual) {
-                if (window.__railResetting) return;
-                if (!manual && targetVer) {
-                    try {
-                        var prev = sessionStorage.getItem('rail_reset_guard');
-                        if (prev) {
-                            var info = JSON.parse(prev);
-                            if (info.v === targetVer && (Date.now() - info.t) < 15000) return;
-                        }
-                        sessionStorage.setItem('rail_reset_guard', JSON.stringify({ v: targetVer, t: Date.now() }));
-                    } catch (e) {}
-                }
-                window.__railResetting = true;
-                if (document.body && !document.getElementById('force-update-modal')) {
-                    var d = document.createElement('div');
+            function showOverlayMsg(title, subtitle) {
+                if (!document.body) return;
+                var d = document.getElementById('force-update-modal');
+                if (!d) {
+                    d = document.createElement('div');
                     d.id = 'force-update-modal';
                     d.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.96);z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;text-align:center;padding:24px;';
-                    d.innerHTML = '<div style="font-size:22px;font-weight:700;margin-bottom:8px;">Actualizando aplicación...</div><div style="opacity:.8;font-size:15px;">' + (targetVer ? 'Instalando versión v' + targetVer : 'Limpiando caché del navegador') + '</div>';
                     document.body.appendChild(d);
                 }
+                d.innerHTML = '<div style="font-size:20px;font-weight:700;margin-bottom:8px;">' + title + '</div>' + (subtitle ? '<div style="opacity:.85;font-size:15px;max-width:320px;">' + subtitle + '</div>' : '');
+            }
+            window.__hardResetApp = function (targetVer) {
+                if (window.__railResetting) return;
+                var verKey = String(targetVer || window.__APP_VERSION__ || 'auto');
+                var nextCount = 1;
+                try {
+                    var raw = sessionStorage.getItem(GUARD_KEY);
+                    if (raw) {
+                        var info = JSON.parse(raw);
+                        if (info && info.v === verKey) {
+                            var prevCount = parseInt(info.count, 10) || 1;
+                            if (prevCount >= MAX_ATTEMPTS) {
+                                showOverlayMsg('No se ha podido cargar la app.', 'Cierra esta ventana y vuelve a abrirla.');
+                                return;
+                            }
+                            if ((Date.now() - (info.t || 0)) < MIN_INTERVAL_MS) return;
+                            nextCount = prevCount + 1;
+                        }
+                    }
+                    sessionStorage.setItem(GUARD_KEY, JSON.stringify({ v: verKey, count: nextCount, t: Date.now() }));
+                } catch (e) {}
+                window.__railResetting = true;
+                showOverlayMsg('Actualizando la app…', targetVer ? ('Instalando versión v' + targetVer) : '');
                 var tasks = [];
                 if ('serviceWorker' in navigator) {
                     tasks.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
@@ -68,8 +84,12 @@
                 fetch('./version.json?t=' + Date.now(), { cache: 'no-store' })
                     .then(function (r) { return r.ok ? r.json() : null; })
                     .then(function (data) {
-                        if (data && data.version && cmpVer(data.version, window.__APP_VERSION__) > 0) {
-                            window.__hardResetApp(data.version, false);
+                        if (!data || !data.version) return;
+                        var cmp = cmpVer(data.version, window.__APP_VERSION__);
+                        if (cmp > 0) {
+                            window.__hardResetApp(data.version);
+                        } else {
+                            try { sessionStorage.removeItem(GUARD_KEY); } catch (e) {}
                         }
                     })
                     .catch(function () {});
@@ -82,16 +102,15 @@
             document.addEventListener('visibilitychange', function () {
                 if (document.visibilityState === 'visible') checkRemoteVersion();
             });
+            var watchdogFired = false;
             setTimeout(function () {
+                if (watchdogFired || window.__railResetting) return;
                 var loader = document.getElementById('loading-screen');
-                if (loader && getComputedStyle(loader).display !== 'none' && !document.getElementById('rail-rescue-btn')) {
-                    var btn = document.createElement('button');
-                    btn.id = 'rail-rescue-btn';
-                    btn.type = 'button';
-                    btn.textContent = 'Reiniciar y actualizar app';
-                    btn.style.cssText = 'margin-top:20px;padding:12px 20px;border:none;border-radius:12px;background:#2563EB;color:#fff;font-size:15px;font-weight:600;cursor:pointer;';
-                    btn.onclick = function () { window.__hardResetApp('', true); };
-                    loader.appendChild(btn);
+                if (loader && getComputedStyle(loader).display !== 'none') {
+                    watchdogFired = true;
+                    var textDiv = loader.querySelector('div:last-child');
+                    if (textDiv) textDiv.textContent = 'Actualizando la app…';
+                    window.__hardResetApp(window.__APP_VERSION__);
                 }
             }, 8000);
         })();
@@ -265,13 +284,6 @@
                     <span class="material-icons-round" style="color:var(--text-muted); font-size:18px;">chevron_right</span>
                 </button>
             </div>
-
-            <button type="button" class="dl-sheet-item" onclick="window.__hardResetApp && window.__hardResetApp('', true)">
-                <span class="dl-sheet-item-left">
-                    <span class="material-icons-round" style="color:var(--accent);">refresh</span>
-                    Forzar actualización (limpiar caché)
-                </span>
-            </button>
 
             <button type="button" class="dl-sheet-item danger" onclick="cerrarSesion()">
                 <span class="dl-sheet-item-left">
@@ -509,7 +521,7 @@
         }
     </script>
 
-    <script type="module" src="js/main.js?v=13.4.4"></script>
+    <script type="module" src="js/main.js?v=13.4.5"></script>
 </body>
 
 </html>

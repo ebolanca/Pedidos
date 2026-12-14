@@ -12,11 +12,14 @@
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
     
     <!-- Custom Admin Styles -->
-    <link rel="stylesheet" href="css/admin.css?v=13.4.4">
+    <link rel="stylesheet" href="css/admin.css?v=13.4.5">
 
     <script>
         (function () {
-            window.__APP_VERSION__ = "13.4.4";
+            window.__APP_VERSION__ = "13.4.5";
+            var GUARD_KEY = 'rail_reset_guard';
+            var MAX_ATTEMPTS = 3;
+            var MIN_INTERVAL_MS = 15000;
             function cmpVer(a, b) {
                 var pa = String(a || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
                 var pb = String(b || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
@@ -27,19 +30,39 @@
                 }
                 return 0;
             }
-            window.__hardResetApp = function (targetVer, manual) {
-                if (window.__railResetting) return;
-                if (!manual && targetVer) {
-                    try {
-                        var prev = sessionStorage.getItem('rail_reset_guard');
-                        if (prev) {
-                            var info = JSON.parse(prev);
-                            if (info.v === targetVer && (Date.now() - info.t) < 15000) return;
-                        }
-                        sessionStorage.setItem('rail_reset_guard', JSON.stringify({ v: targetVer, t: Date.now() }));
-                    } catch (e) {}
+            function showOverlayMsg(title, subtitle) {
+                if (!document.body) return;
+                var d = document.getElementById('force-update-modal');
+                if (!d) {
+                    d = document.createElement('div');
+                    d.id = 'force-update-modal';
+                    d.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.96);z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;text-align:center;padding:24px;';
+                    document.body.appendChild(d);
                 }
+                d.innerHTML = '<div style="font-size:20px;font-weight:700;margin-bottom:8px;">' + title + '</div>' + (subtitle ? '<div style="opacity:.85;font-size:15px;max-width:320px;">' + subtitle + '</div>' : '');
+            }
+            window.__hardResetApp = function (targetVer) {
+                if (window.__railResetting) return;
+                var verKey = String(targetVer || window.__APP_VERSION__ || 'auto');
+                var nextCount = 1;
+                try {
+                    var raw = sessionStorage.getItem(GUARD_KEY);
+                    if (raw) {
+                        var info = JSON.parse(raw);
+                        if (info && info.v === verKey) {
+                            var prevCount = parseInt(info.count, 10) || 1;
+                            if (prevCount >= MAX_ATTEMPTS) {
+                                showOverlayMsg('No se ha podido cargar la app.', 'Cierra esta ventana y vuelve a abrirla.');
+                                return;
+                            }
+                            if ((Date.now() - (info.t || 0)) < MIN_INTERVAL_MS) return;
+                            nextCount = prevCount + 1;
+                        }
+                    }
+                    sessionStorage.setItem(GUARD_KEY, JSON.stringify({ v: verKey, count: nextCount, t: Date.now() }));
+                } catch (e) {}
                 window.__railResetting = true;
+                showOverlayMsg('Actualizando la app…', targetVer ? ('Instalando versión v' + targetVer) : '');
                 var tasks = [];
                 if ('serviceWorker' in navigator) {
                     tasks.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
@@ -60,8 +83,11 @@
                 fetch('./version.json?t=' + Date.now(), { cache: 'no-store' })
                     .then(function (r) { return r.ok ? r.json() : null; })
                     .then(function (data) {
-                        if (data && data.version && cmpVer(data.version, window.__APP_VERSION__) > 0) {
-                            window.__hardResetApp(data.version, false);
+                        if (!data || !data.version) return;
+                        if (cmpVer(data.version, window.__APP_VERSION__) > 0) {
+                            window.__hardResetApp(data.version);
+                        } else {
+                            try { sessionStorage.removeItem(GUARD_KEY); } catch (e) {}
                         }
                     })
                     .catch(function () {});
@@ -581,7 +607,7 @@
     <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
     
     <!-- Configuración del Proyecto e Inicialización -->
-    <script type="module" src="js/admin.js?v=13.4.4"></script>
+    <script type="module" src="js/admin.js?v=13.4.5"></script>
 
 </body>
 </html>

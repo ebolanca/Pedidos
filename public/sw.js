@@ -1,6 +1,6 @@
 /* public/sw.js */
 // CAMBIA ESTE NOMBRE PARA FORZAR LA ACTUALIZACIÓN EN LOS MÓVILES
-const CACHE_NAME = 'rail-app-cache-v13.4.4';
+const CACHE_NAME = 'rail-app-cache-v13.4.5';
 
 // Solo recursos locales (nunca URLs externas para evitar fallos de install en iOS Safari)
 const ASSETS_TO_CACHE = [

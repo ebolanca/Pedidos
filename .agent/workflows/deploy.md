@@ -1,40 +1,40 @@
 ---
-description: Sube la versión, despliega a Firebase y sube a GitHub
+description: Sube la versión, despliega Hosting acotado a Firebase, sube a GitHub y sincroniza OMEN
 ---
 
-This workflow automates the deployment process by incrementing the application version, syncing it with Firestore, deploying to Firebase, and pushing changes to GitHub with a descriptive summary in Spanish.
+# Step 1: Incrementar y Sincronizar Versión
 
-# Step 1 & 2: Increment and Synchronize Version
+```powershell
+node scripts/sync_version.js
+# O fijar versión concreta:
+node scripts/sync_version.js 13.4.5
+```
 
-1. **Run Sync Script**:
-   ```powershell
-   node scripts/sync_version.js
-   ```
-   (Automatically increments version across constants.js, sw.js, index.html, admin.html, main.js and Firestore system/config).
-   Or specify a custom version:
-   ```powershell
-   node scripts/sync_version.js 11.78
-   ```
+Sincroniza `public/js/modules/constants.js`, `public/sw.js`, `public/version.json`, HTMLs, módulos JS y Firestore `system/config`, y verifica que no queden restos de la versión anterior en `public/`.
 
-# Step 3: Deploy to Firebase
+# Step 2: Validar sintaxis JS
 
-1.  **Execute Deploy**:
-    ```powershell
-    firebase deploy
-    ```
+```powershell
+node --check public/sw.js
+node --check public/js/main.js
+node --check public/js/admin.js
+node --check public/js/login.js
+node --check public/js/modules/firebase-init.js
+node --check public/js/modules/agora_logic.js
+node --check public/js/modules/holiday_alerts.js
+```
 
-# Step 4: GitHub Push
+# Step 3: Deploy acotado a Firebase Hosting (obligatorio `--only` y `--project`)
 
-1.  **Stage changes**:
-    ```powershell
-    git add .
-    ```
-2.  **Generate Spanish Summary**: Analyze the changes made (e.g., "Fix: Eliminados elementos fantasma y mejorada visibilidad de cabeceras").
-3.  **Commit and Push**:
-    - Use the format: `VERSION Resumen en Español` (e.g., `11.20 Fix: Eliminados elementos fantasma...`)
-    - **Command**: `git commit -m "VERSION Resumen"`
-    - **Push**: `git push origin main`
+```powershell
+firebase deploy --only hosting --project pedidos-rail-app-2025-87f2c
+```
 
-# Step 5: Final Report
+# Step 4: GitHub Push y Sincronización OMEN
 
-1.  Confirm to the user that version `vXX.XX` is now live and pushed to GitHub.
+```powershell
+git add .
+git commit -m "vX.Y.Z: <Resumen breve en español>"
+git push origin main
+ssh omen "git -C /mnt/d/03_Trabajo/Pedidos pull --ff-only"
+```
