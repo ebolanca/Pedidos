@@ -7,7 +7,12 @@ const constantsPath = path.join(root, 'public', 'js', 'modules', 'constants.js')
 const swPath = path.join(root, 'public', 'sw.js');
 const indexPath = path.join(root, 'public', 'index.html');
 const adminPath = path.join(root, 'public', 'admin.html');
+const loginPath = path.join(root, 'public', 'login.html');
+const versionJsonPath = path.join(root, 'public', 'version.json');
 const mainJsPath = path.join(root, 'public', 'js', 'main.js');
+const firebaseInitPath = path.join(root, 'public', 'js', 'modules', 'firebase-init.js');
+const loginJsPath = path.join(root, 'public', 'js', 'login.js');
+const adminJsPath = path.join(root, 'public', 'js', 'admin.js');
 const saPath = path.join(root, 'pedidos-service-account.json');
 
 const PROJECT_ID = 'pedidos-rail-app-2025-87f2c';
@@ -68,28 +73,38 @@ async function syncVersion() {
         console.log(` ✅ public/sw.js`);
     }
 
-    // 3. Actualizar index.html (query params ?v=X.XX)
-    if (fs.existsSync(indexPath)) {
-        let indexContent = fs.readFileSync(indexPath, 'utf8');
-        indexContent = indexContent.replace(/\?v=[0-9.]+/g, `?v=${newVersion}`);
-        fs.writeFileSync(indexPath, indexContent, 'utf8');
-        console.log(` ✅ public/index.html`);
+    // 2b. Actualizar public/version.json
+    fs.writeFileSync(versionJsonPath, JSON.stringify({ version: newVersion }, null, 2) + '\n', 'utf8');
+    console.log(` ✅ public/version.json`);
+
+    // 3. Actualizar HTMLs (query params ?v=X.XX y window.__APP_VERSION__)
+    for (const [label, htmlPath] of [
+        ['public/index.html', indexPath],
+        ['public/admin.html', adminPath],
+        ['public/login.html', loginPath]
+    ]) {
+        if (fs.existsSync(htmlPath)) {
+            let htmlContent = fs.readFileSync(htmlPath, 'utf8');
+            htmlContent = htmlContent.replace(/\?v=[0-9.]+/g, `?v=${newVersion}`);
+            htmlContent = htmlContent.replace(/window\.__APP_VERSION__\s*=\s*"[^"]+";/g, `window.__APP_VERSION__ = "${newVersion}";`);
+            fs.writeFileSync(htmlPath, htmlContent, 'utf8');
+            console.log(` ✅ ${label}`);
+        }
     }
 
-    // 4. Actualizar admin.html (query params ?v=X.XX)
-    if (fs.existsSync(adminPath)) {
-        let adminContent = fs.readFileSync(adminPath, 'utf8');
-        adminContent = adminContent.replace(/\?v=[0-9.]+/g, `?v=${newVersion}`);
-        fs.writeFileSync(adminPath, adminContent, 'utf8');
-        console.log(` ✅ public/admin.html`);
-    }
-
-    // 5. Actualizar imports con query param en main.js
-    if (fs.existsSync(mainJsPath)) {
-        let mainContent = fs.readFileSync(mainJsPath, 'utf8');
-        mainContent = mainContent.replace(/\?v=[0-9.]+/g, `?v=${newVersion}`);
-        fs.writeFileSync(mainJsPath, mainContent, 'utf8');
-        console.log(` ✅ public/js/main.js`);
+    // 4. Actualizar imports con query param en módulos JS
+    for (const [label, jsPath] of [
+        ['public/js/main.js', mainJsPath],
+        ['public/js/modules/firebase-init.js', firebaseInitPath],
+        ['public/js/login.js', loginJsPath],
+        ['public/js/admin.js', adminJsPath]
+    ]) {
+        if (fs.existsSync(jsPath)) {
+            let jsContent = fs.readFileSync(jsPath, 'utf8');
+            jsContent = jsContent.replace(/\?v=[0-9.]+/g, `?v=${newVersion}`);
+            fs.writeFileSync(jsPath, jsContent, 'utf8');
+            console.log(` ✅ ${label}`);
+        }
     }
 
     // 6. Actualizar Firestore doc system/config

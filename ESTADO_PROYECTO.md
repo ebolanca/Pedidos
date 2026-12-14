@@ -2,8 +2,8 @@
 
 ## 1. Identidad y Entorno Exacto
 
-- **Estado:** Activo (`v13.4.3`)
-- **Última actualización:** 2026-12-11
+- **Estado:** Activo (`v13.4.4`)
+- **Última actualización:** 2026-12-14
 - **Propósito:** PWA de pedidos a proveedores y gestión de catálogo para Cafetería El Raíl, con interfaz **Daylight / Light-First**, Modo Lector dual (`48 h`), conteo ciego selectivo, panel Admin y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
 - **Stack:** HTML/CSS/JS Vanilla + PWA (`public/sw.js`) + Firebase (`hosting` → `public/`, `firestore.rules`) + scripts Node (`firebase-admin`, `ssh2`).
 - **Remoto GitHub:** `https://github.com/ebolanca/Pedidos.git` (rama `main`)
@@ -21,7 +21,8 @@
 | `public/index.html` | Interfaz PWA Daylight / Light-First («Confirmar lista» en 1 toque) y Modo Lector dual sin ocultación (`48 h`). |
 | `public/css/styles.css` | Hoja de estilos principal de la PWA de pedidos. |
 | `public/js/main.js` | Lógica cliente (`v8_getPrecioBulto()`, `v8_formatearUnidadDisplay()`, `v8_copiarListaActual()`, Modo Lector separado, conteo ciego, WhatsApp). |
-| `public/sw.js` | Service Worker PWA (sin interceptar peticiones externas; versión controlada). |
+| `public/sw.js` | Service Worker PWA (solo caché local resiliente, `fetch` con `cache: 'no-store'`, excluye orígenes externos y `version.json`). |
+| `public/version.json` | Manifiesto de versión ligera consultado con `cache: 'no-store'` antes de cargar módulos JS (anti-caché iOS Safari). |
 | `public/admin.html`, `public/js/admin.js` | Panel Admin de catálogo, `#prod-precio-base` y auto-detección Escandallo. |
 | `public/js/modules/agora_logic.js` | Motor de sugerencias en bultos reales desde Ágora TPV (alias `patatas`/`cebollas`). |
 | `public/js/modules/holiday_alerts.js` | Alertas de festivos y ajustes de ventana de pedidos. |
@@ -41,7 +42,7 @@
 | Firestore `borradores/{prov}` | `public/js/main.js` | `public/js/main.js`, `whatsapp-bot-horarios` | Incluye `revisadoPorUsuario`; se vacía automáticamente al emitir el pedido. |
 | Firestore `pedidos` y `conteos_stock` | `public/js/main.js` | Modo Lector (`48 h`, agrupación virtual por proveedor con suma + desglose `1 + 1` y borrador aparte), `GestionRail` (`isGestionRail()`) | ID único con hora (`YYYY-MM-DD_HHmmss_Prov_User_rnd`, siempre `create`); `lector_dismissed_orders` por grupo y `lector_check_{prov}_{dia}_{prodId}`; `conteos_stock` piloto ciego. |
 | Firestore `sugerencias/*` (`31/31` docs) | `pedidos-agora-sync` (OMEN) | `public/js/modules/agora_logic.js` | Sugerencias en bultos reales calculadas desde consumo solo lectura de Ágora TPV. |
-| Firestore `system/config` | Scripts de despliegue | `public/js/main.js`, `public/js/admin.js` | Versión activa (`13.4.3`, comparación SemVer real en `initVersionWatcher`). Colección `asistente_pedidos_logs` cerrada. |
+| Firestore `system/config` | Scripts de despliegue | `public/js/main.js`, `public/js/admin.js` | Versión activa (`13.4.4`, comparación SemVer real en `initVersionWatcher` + bootstrap `version.json`). Colección `asistente_pedidos_logs` cerrada. |
 
 ## 4. Comandos Operativos Validados
 
@@ -79,7 +80,7 @@ ssh omen "pm2 logs pedidos-agora-sync --lines 30 --nostream"
 
 ## 6. Estado Actual y Deuda Técnica Abierta
 
-- [x] `v13.4.3` y `firestore.rules` desplegadas en `pedidos-rail-app-2025-87f2c` (Modo Lector unifica virtualmente pedidos confirmados `48 h` por proveedor con desglose `a + b` y checks estables por producto/día, SemVer real en `initVersionWatcher`, ID único en `pedidos` para `Personal`, cierre «Confirmar lista»); `main` limpio y sincronizado entre MSI y OMEN (`pedidos-agora-sync` online, `31/31` sugerencias válidas).
+- [x] `v13.4.4` desplegada en `pedidos-rail-app-2025-87f2c` (hardening anti-caché para iPhone/iOS Safari: `Cache-Control: no-cache, no-store, must-revalidate` también en raíz `/` en `firebase.json`, `public/version.json` + bootstrap inline con `window.__hardResetApp`, protección anti-bucle en `sessionStorage`, `pageshow`/BFCache + `visibilitychange`, watchdog `8 s` en `#loading-screen`, botón manual de limpieza en cuenta/login, `sw.js` solo local con `cache: 'no-store'` y `updateViaCache: 'none'`, `firebase-init.js` sin `synchronizeTabs` en iOS, imports versionados en `sync_version.js`); `main` limpio y sincronizado entre MSI y OMEN (`pedidos-agora-sync` online, `31/31` sugerencias válidas).
 - [ ] Revisar los primeros registros reales en `conteos_stock` tras el piloto de los `11` productos críticos con `conteoCiego: true`.
 - [ ] Conectar `Horarios/public-app/whatsapp-bot/pedidos_reminder.js` a `diasPedido`, `avisarA` y `revisadoPorUsuario`, y retirar la copia obsoleta `Pedidos/scripts/pedidos_reminder.js`.
 - [ ] Completar manualmente `formatoEnvase` en `admin.html` para productos activos del Grupo C.

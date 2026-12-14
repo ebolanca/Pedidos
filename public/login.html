@@ -7,7 +7,67 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=13.4.4">
+
+  <script>
+    (function () {
+      window.__APP_VERSION__ = "13.4.4";
+      function cmpVer(a, b) {
+        var pa = String(a || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
+        var pb = String(b || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10) || 0; });
+        var len = Math.max(pa.length, pb.length, 3);
+        for (var i = 0; i < len; i++) {
+          var d = (pa[i] || 0) - (pb[i] || 0);
+          if (d !== 0) return d;
+        }
+        return 0;
+      }
+      window.__hardResetApp = function (targetVer, manual) {
+        if (window.__railResetting) return;
+        if (!manual && targetVer) {
+          try {
+            var prev = sessionStorage.getItem('rail_reset_guard');
+            if (prev) {
+              var info = JSON.parse(prev);
+              if (info.v === targetVer && (Date.now() - info.t) < 15000) return;
+            }
+            sessionStorage.setItem('rail_reset_guard', JSON.stringify({ v: targetVer, t: Date.now() }));
+          } catch (e) {}
+        }
+        window.__railResetting = true;
+        var tasks = [];
+        if ('serviceWorker' in navigator) {
+          tasks.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+            return Promise.all(regs.map(function (r) { return r.unregister(); }));
+          }).catch(function () {}));
+        }
+        if ('caches' in window) {
+          tasks.push(caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }).catch(function () {}));
+        }
+        Promise.all(tasks).finally(function () {
+          var url = window.location.origin + window.location.pathname + '?v=' + encodeURIComponent(targetVer || window.__APP_VERSION__) + '&_t=' + Date.now();
+          window.location.replace(url);
+        });
+      };
+      function checkRemoteVersion() {
+        fetch('./version.json?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            if (data && data.version && cmpVer(data.version, window.__APP_VERSION__) > 0) {
+              window.__hardResetApp(data.version, false);
+            }
+          })
+          .catch(function () {});
+      }
+      checkRemoteVersion();
+      window.addEventListener('pageshow', function (ev) {
+        if (ev.persisted) { window.location.reload(); return; }
+        checkRemoteVersion();
+      });
+    })();
+  </script>
   
   <style>
     /* Estilos específicos para centrar la tarjeta de login */
@@ -28,11 +88,12 @@
     <button id="btn-entrar">Entrar</button>
     
     <p id="errorMsg" class="error"></p>
+    <a href="#" onclick="event.preventDefault(); window.__hardResetApp && window.__hardResetApp('', true);" style="display:inline-block; margin-top:16px; font-size:13px; color:#64748b; text-decoration:underline;">¿Problemas para entrar? Reiniciar caché</a>
   </div>
 
   <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
 
-  <script type="module" src="js/login.js"></script>
+  <script type="module" src="js/login.js?v=13.4.4"></script>
 </body>
 </html>

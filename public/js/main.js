@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.3';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.3';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.3';
-import { db, auth } from './modules/firebase-init.js?v=13.4.3';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.3';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.3';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.3';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.4';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.4';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.4';
+import { db, auth } from './modules/firebase-init.js?v=13.4.4';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.4';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.4';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.4';
 
 
 
@@ -3398,8 +3398,23 @@ function initVersionWatcher() {
 let isForceUpdating = false;
 
 async function forceUpdate(newVersion) {
-    if (isForceUpdating) return;
+    if (isForceUpdating || window.__railResetting) return;
+
+    // Protección anti-bucle en iOS Safari si el navegador devuelve caché temporalmente
+    try {
+        const prev = sessionStorage.getItem('rail_reset_guard');
+        if (prev) {
+            const info = JSON.parse(prev);
+            if (info.v === newVersion && (Date.now() - info.t) < 15000) {
+                console.warn("⚠️ Recarga omitida por protección anti-bucle para v" + newVersion);
+                return;
+            }
+        }
+        sessionStorage.setItem('rail_reset_guard', JSON.stringify({ v: newVersion, t: Date.now() }));
+    } catch (e) {}
+
     isForceUpdating = true;
+    window.__railResetting = true;
 
     // 1. Pantalla de bloqueo visual
     let alertDiv = document.getElementById('force-update-modal');
@@ -3439,11 +3454,11 @@ async function forceUpdate(newVersion) {
         console.warn("Error al limpiar caché:", e);
     }
 
-    // 4. Redirección con timestamp para romper caché HTTP en móviles
+    // 4. Redirección con versión y timestamp para romper caché HTTP en iOS Safari
     setTimeout(() => {
-        const cleanUrl = window.location.origin + window.location.pathname + '?_t=' + Date.now();
+        const cleanUrl = window.location.origin + window.location.pathname + '?v=' + encodeURIComponent(newVersion || '') + '&_t=' + Date.now();
         window.location.replace(cleanUrl);
-    }, 1200);
+    }, 900);
 }
 
 // Función para ver detalle desde el Dashboard (Pantalla Principal)
