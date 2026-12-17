@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.6';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.6';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.6';
-import { db, auth } from './modules/firebase-init.js?v=13.4.6';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.6';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.6';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.6';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.7';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.7';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.7';
+import { db, auth } from './modules/firebase-init.js?v=13.4.7';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.7';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.7';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.7';
 
 
 
@@ -943,12 +943,34 @@ function v8_cerrarSheet(id) {
     if (el) el.classList.remove('open');
 }
 
+function v8_getConteosCiegosPendientes() {
+    if (userRole === 'admin' || !Array.isArray(allProducts)) return [];
+    const normalize = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const allowedNames = (userAllowedNames && userAllowedNames.length > 0) ? userAllowedNames : [userName];
+    return allProducts.filter(p => {
+        if (p.conteoCiego !== true || p.esManual) return false;
+        const r = p.responsable ? p.responsable.trim() : "Todos";
+        if (r !== "Todos") {
+            const rNorm = normalize(r);
+            if (!allowedNames.some(name => rNorm.includes(normalize(name)))) return false;
+        }
+        const val = blindCounts[p.id];
+        return val === undefined || val === null || val === "" || isNaN(parseFloat(val));
+    });
+}
+
 function v8_abrirHojaEnvio() {
     haptic();
     const activeEntries = Object.entries(cart).filter(([, q]) => parseFloat(q) > 0);
     if (activeEntries.length === 0) {
         showToast("⚠️ El pedido está vacío", "warning");
         return;
+    }
+    const pendientes = v8_getConteosCiegosPendientes();
+    if (pendientes.length > 0) {
+        const lista = pendientes.map(p => `• ${p.nombre || p.id}`).join('\n');
+        const msg = `⚠️ Faltan ${pendientes.length} producto(s) de conteo ciego por contar:\n\n${lista}\n\nSi no queda ninguno, introduce 0.\n\n¿Continuar sin contarlos?`;
+        if (!confirm(msg)) return;
     }
     const titleEl = document.getElementById('sendSheetTitle');
     if (titleEl) titleEl.innerText = `Confirmar lista · ${currentProv}`;
@@ -1463,7 +1485,7 @@ function v8_renderTabla() {
             if (esConteoCiegoPersonal) {
                 refPillHtml = `<span class="dl-ref-pill blind">Conteo ciego</span>`;
             } else if (grLinea) {
-                const stTxt = grLinea.existencias !== undefined ? `Stock ${grLinea.existencias} · ` : '';
+                const stTxt = (esAdmin && grLinea.existencias !== undefined) ? `Stock ${grLinea.existencias} · ` : '';
                 refPillHtml = `<span class="dl-ref-pill gr">${stTxt}Sug. ${grLinea.cantidad}</span>`;
             } else if (ins && ins.tipo === 'agora' && !ins.sinFactorEnvase) {
                 const qtyFmt = Number.isInteger(ins.qty7dEnv)
@@ -1495,12 +1517,12 @@ function v8_renderTabla() {
                 const needActiveClass = qtyNum > 0 ? 'active' : '';
                 controlAreaHtml = `
                     <div class="dl-blind-wrap" onclick="event.stopPropagation()">
-                        <span class="dl-blind-label">Stock actual en local</span>
+                        <span class="dl-blind-label">Stock en el almacén (sin la barra)</span>
                         <div class="dl-blind-row">
                             <div class="dl-stepper">
                                 <button type="button" class="dl-step-btn minus" onclick="v8_stepBlindStock('${p.id}', -1, event)" ${(!hasBlind || blindNum <= 0) ? 'disabled' : ''} aria-label="Restar stock">−</button>
                                 <input type="number" inputmode="decimal" class="v8-qty-simple" value="${blindVal}" id="blind_${p.id}"
-                                       placeholder="?" onfocus="this.select()" onchange="v8_setBlindStock('${p.id}', this.value)" aria-label="Stock actual en local">
+                                       placeholder="?" onfocus="this.select()" onchange="v8_setBlindStock('${p.id}', this.value)" aria-label="Stock en el almacén (sin la barra)">
                                 <button type="button" class="dl-step-btn plus" onclick="v8_stepBlindStock('${p.id}', 1, event)" aria-label="Sumar stock">+</button>
                             </div>
                             <div class="dl-blind-need ${needActiveClass}" id="blind_need_${p.id}">

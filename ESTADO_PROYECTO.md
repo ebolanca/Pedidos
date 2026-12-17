@@ -2,8 +2,8 @@
 
 ## 1. Identidad y Entorno Exacto
 
-- **Estado:** Activo (`v13.4.6`)
-- **Última actualización:** 2026-12-14
+- **Estado:** Activo (`v13.4.7`)
+- **Última actualización:** 2026-12-17
 - **Propósito:** PWA de pedidos a proveedores y gestión de catálogo para Cafetería El Raíl, con interfaz **Daylight / Light-First**, Modo Lector dual (`48 h`), conteo ciego selectivo, panel Admin y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
 - **Stack:** HTML/CSS/JS Vanilla + PWA (`public/sw.js`) + Firebase (`hosting` → `public/`, `firestore.rules`) + scripts Node (`firebase-admin`, `ssh2`).
 - **Remoto GitHub:** `https://github.com/ebolanca/Pedidos.git` (rama `main`)
@@ -11,7 +11,7 @@
 - **Ruta exacta OMEN (`ssh omen`):** `/mnt/d/03_Trabajo/Pedidos`
 - **Proyecto Firebase:** `pedidos-rail-app-2025-87f2c` (Firebase Hosting + Firestore)
 - **Procesos / Automatizaciones:** PM2 OMEN `pedidos-agora-sync` (`/mnt/d/03_Trabajo/Pedidos/scripts/agora_sync/sync_agora_omen.js`, online; escribe `agora_consumo/*` y `agora_consumo_diario/*`). Sync de precios de los lunes ejecutada en navegador por `public/js/admin.js` (`.github/workflows/sync_prices_monday.yml` ejecuta un stub no-op `scripts/sync_escandallo_cron.js`).
-- **Datos en vivo:** `36` proveedores (`22` con `diasPedido`/`avisarA`, `8` `enLector`), `601` productos en subcolección `proveedores/{prov}/productos` (`11` `conteoCiego: true`, `21` `precioPorUnidadBase: true`, `268` con `formatoEnvase`), `0` docs en `conteos_stock`, `22` docs en `sugerencias/*` (`11` con líneas, escritas por GestionRail), `agora_consumo/resumen_actual` con `209` ingredientes.
+- **Datos en vivo:** `36` proveedores (`22` con `diasPedido`/`avisarA`, `8` `enLector`), `606` productos en subcolección `proveedores/{prov}/productos` (`15` `conteoCiego: true`, `21` `precioPorUnidadBase: true`, `268` con `formatoEnvase`), `0` docs en `conteos_stock`, `22` docs en `sugerencias/*` (`11` con líneas, escritas por GestionRail), `agora_consumo/resumen_actual` con `209` ingredientes.
 - **Credenciales locales (NO versionar):** MSI: `pedidos-service-account.json`, `scripts/pedidos-service-account.json`, `elrail-ssh.json` y `scripts/backups/` (ej. `pre_clean_names_v1332.json`). OMEN: `/home/roberto/.secrets/` (`0600`).
 
 ## 2. Mapa de Arquitectura (Ficheros Clave)
@@ -38,12 +38,12 @@
 | Colección / Tabla / Endpoint | Dueño de escritura | Quién lo lee | Regla de contrato |
 | :--- | :--- | :--- | :--- |
 | Firestore `proveedores` (`36` docs) | `public/admin.html` | `public/js/main.js`, `whatsapp-bot-horarios` | Campos operativos `diasPedido` y `avisarA` (en `22` proveedores). |
-| Firestore `proveedores/{prov}/productos` (`601` docs) | `public/admin.html`, migraciones | `public/js/main.js`, `agora_logic.js`, `GestionRail` | Subcolección bajo `proveedores`; campos `formatoEnvase`, `factorEnvase`, `conteoCiego` (`11` críticos), `precioPorUnidadBase` (`21` refs). |
+| Firestore `proveedores/{prov}/productos` (`606` docs) | `public/admin.html`, migraciones | `public/js/main.js`, `agora_logic.js`, `GestionRail` | Subcolección bajo `proveedores`; campos `formatoEnvase`, `factorEnvase`, `conteoCiego` (`15` críticos), `precioPorUnidadBase` (`21` refs). |
 | Firestore `borradores/{prov}` | `public/js/main.js` | `public/js/main.js`, `whatsapp-bot-horarios` | Incluye `revisadoPorUsuario`; se vacía automáticamente al emitir el pedido. |
 | Firestore `pedidos` y `conteos_stock` (`0` docs) | `public/js/main.js` | Modo Lector (`48 h`, agrupación virtual por proveedor con suma + desglose `1 + 1` y borrador aparte), `GestionRail` (`isGestionRail()`) | ID único con hora (`YYYY-MM-DD_HHmmss_Prov_User_rnd`, siempre `create`); `lector_dismissed_orders` y `lector_check_{prov}_{dia}_{prodId}` en `localStorage`; `conteos_stock` piloto ciego (`0` docs aún). |
 | Firestore `sugerencias/*` (`22` docs, `11` con líneas) | `GestionRail` (`isGestionRail()`) | `public/js/main.js` (`v8_cargarSugerenciaGestionRail`) | Sugerencias de reposición por proveedor (`lineas`, `para`, `orientativo`). |
 | Firestore `agora_consumo/*` y `agora_consumo_diario/*` | `pedidos-agora-sync` (OMEN) | `public/js/modules/agora_logic.js`, `GestionRail` | Consumo real en solo lectura desde Ágora TPV (`resumen_actual`: `209` ingredientes, `ultimos_30_dias`). |
-| Firestore `system/config` | `scripts/sync_version.js` (único escritor de `version`) + `admin.js` (solo `lastSyncMonday`/`lastSyncDate`) | `public/js/main.js`, `public/js/admin.js` | Versión activa (`13.4.6`, SemVer mayor-que en `initVersionWatcher` + bootstrap `version.json` con máx 3 reintentos). Colección `asistente_pedidos_logs` cerrada. |
+| Firestore `system/config` | `scripts/sync_version.js` (único escritor de `version`) + `admin.js` (solo `lastSyncMonday`/`lastSyncDate`) | `public/js/main.js`, `public/js/admin.js` | Versión activa (`13.4.7`, SemVer mayor-que en `initVersionWatcher` + bootstrap `version.json` con máx 3 reintentos). Colección `asistente_pedidos_logs` cerrada. |
 
 ## 4. Comandos Operativos Validados
 
@@ -81,8 +81,8 @@ ssh omen "pm2 logs pedidos-agora-sync --lines 30 --nostream"
 
 ## 6. Estado Actual y Deuda Técnica Abierta
 
-- [x] `v13.4.6` desplegada en `pedidos-rail-app-2025-87f2c` (arreglada auto-detección de `precioPorUnidadBase` en `admin.js`: renombrado `precioUnitarioSinIva` → `precioKgSinIva` en `ejecutarAplicarCambiosPrecios` y `sincronizarEscandalloSilencioso`; `274` productos con `escandalloInfo.precioKgSinIva` y `precioPorUnidadBase !== true`, `0` falsos positivos en simulación y `21` ya marcados intactos); `main` limpio y sincronizado entre MSI y OMEN (`pedidos-agora-sync` online).
-- [ ] Revisar los primeros registros reales en `conteos_stock` tras el piloto de los `11` productos críticos con `conteoCiego: true`.
+- [x] `v13.4.7` desplegada en `pedidos-rail-app-2025-87f2c` (`main.js`: ocultado `Stock X` al personal estándar, etiqueta `Stock en el almacén (sin la barra)`, aviso `confirm()` en `v8_abrirHojaEnvio()` para `conteoCiego: true` en blanco; Firestore: `conteoCiego: true` en `MAKRO_quesogouda`, `SABORMEX_quesogouda`, `MAKRO_harinareposteria` y `MERCADONA_natacocinar500gr` -> `15` total; alta `VECINO_mahou00lata` en `Vecino` con `precio: 0`; borrados `4` duplicados de naranjas del `2026-12-14`).
+- [ ] Revisar los primeros registros reales en `conteos_stock` tras el piloto de los `15` productos críticos con `conteoCiego: true`.
 - [ ] Conectar `Horarios/public-app/whatsapp-bot/pedidos_reminder.js` a `diasPedido`, `avisarA` y `revisadoPorUsuario`, y retirar la copia obsoleta `Pedidos/scripts/pedidos_reminder.js`.
 - [ ] Completar manualmente `formatoEnvase` en `admin.html` para productos activos del Grupo C.
 - [ ] Decidir limpieza de referencias duplicadas/residuales: `DIBECE_infusiontila`, `DIBECE_infusiontenegroconcanela`, `PASCUAL_nescafe` vs `VECINO_cafenescafemonodosis`, y `REYESMAGOS_cachaca` vs `REYESMAGOS_cachaza`.

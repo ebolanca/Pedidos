@@ -5,7 +5,7 @@
    Permite confirmación manual para casos como Mercamadrid.
    ============================================================= */
 
-import { db } from './firebase-init.js?v=13.4.6';
+import { db } from './firebase-init.js?v=13.4.7';
 
 // 1. Configuración de Proveedores del Lector
 export const HOLIDAY_PROVIDERS = {
