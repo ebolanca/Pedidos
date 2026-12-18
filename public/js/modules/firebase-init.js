@@ -1,5 +1,5 @@
-import { firebaseConfig } from '../config.js?v=13.4.8';
-import { CURRENT_CLIENT_VERSION } from './constants.js?v=13.4.8';
+import { firebaseConfig } from '../config.js?v=13.4.9';
+import { CURRENT_CLIENT_VERSION } from './constants.js?v=13.4.9';
 
 // Inicializar Firebase
 if (!firebase.apps.length) {

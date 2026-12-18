@@ -1,4 +1,4 @@
-import { firebaseConfig } from './config.js?v=13.4.8';
+import { firebaseConfig } from './config.js?v=13.4.9';
 
 // Inicializar Firebase (usando los scripts globales del HTML)
 firebase.initializeApp(firebaseConfig);

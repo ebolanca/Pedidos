@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.8';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.8';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.8';
-import { db, auth } from './modules/firebase-init.js?v=13.4.8';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.8';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.8';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.8';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.9';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.9';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.9';
+import { db, auth } from './modules/firebase-init.js?v=13.4.9';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.9';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.9';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.9';
 
 
 
@@ -1786,7 +1786,6 @@ async function v8_cargarSugerenciaGestionRail(prov, snapHistDocs = []) {
             }
             return false;
         });
-        if (yaPedido) return;
 
         const validIds = new Set(allProducts.map(p => p.id));
         const lineas = (Array.isArray(data.lineas) ? data.lineas : [])
@@ -1804,10 +1803,11 @@ async function v8_cargarSugerenciaGestionRail(prov, snapHistDocs = []) {
             orientativo: !!data.orientativo,
             lineas,
             mapById,
-            aplicada: borradorVacio
+            aplicada: borradorVacio && !yaPedido,
+            yaPedido
         };
 
-        if (borradorVacio) {
+        if (borradorVacio && !yaPedido) {
             const blindIds = new Set(allProducts.filter(p => p.conteoCiego === true).map(p => p.id));
             let precargados = 0;
             lineas.forEach(l => {
