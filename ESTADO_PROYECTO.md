@@ -3,7 +3,7 @@
 ## 1. Identidad y Entorno Exacto
 
 - **Estado:** Activo (`v13.4.7`)
-- **Última actualización:** 2026-12-17
+- **Última actualización:** 2026-12-18
 - **Propósito:** PWA de pedidos a proveedores y gestión de catálogo para Cafetería El Raíl, con interfaz **Daylight / Light-First**, Modo Lector dual (`48 h`), conteo ciego selectivo, panel Admin y sugerencias basadas en consumo real de Ágora TPV e histórico de facturas (6 meses).
 - **Stack:** HTML/CSS/JS Vanilla + PWA (`public/sw.js`) + Firebase (`hosting` → `public/`, `firestore.rules`) + scripts Node (`firebase-admin`, `ssh2`).
 - **Remoto GitHub:** `https://github.com/ebolanca/Pedidos.git` (rama `main`)
@@ -28,6 +28,7 @@
 | `public/js/modules/holiday_alerts.js` | Alertas de festivos y ajustes de ventana de pedidos. |
 | `scripts/agora_sync/sync_agora_omen.js` | Worker PM2 `pedidos-agora-sync` en OMEN: lee Ágora TPV vía SSH y actualiza `agora_consumo/*` y `agora_consumo_diario/*`. |
 | `scripts/agora_sync/ecosystem.omen.config.js` | Definición PM2 del sincronizador Ágora en OMEN. |
+| `services/muse_mercamadrid/` | API HTTP `GET /api/muse/mercamadrid` solo lectura para Muse (4 productos Mercamadrid, Bearer SHA-256, refs opacas, Docker `media-server_default`, `node --test`). |
 | `.github/workflows/sync_prices_monday.yml` | Workflow semanal (stub no-op: `scripts/sync_escandallo_cron.js` no escribe en Firestore; la sync real corre en `admin.js`). |
 | `firebase.json` | Configuración Hosting (`public/`) y cabeceras `no-cache, no-store, must-revalidate` en `/`, `html|js|css|json` y `/sw.js`. |
 | `firestore.rules` | Reglas Firestore de `pedidos-rail-app-2025-87f2c` con acceso `isGestionRail()`. |
@@ -82,6 +83,7 @@ ssh omen "pm2 logs pedidos-agora-sync --lines 30 --nostream"
 ## 6. Estado Actual y Deuda Técnica Abierta
 
 - [x] `v13.4.7` desplegada en `pedidos-rail-app-2025-87f2c` (`main.js`: ocultado `Stock X` al personal estándar, etiqueta `Stock en el almacén (sin la barra)`, aviso `confirm()` en `v8_abrirHojaEnvio()` para `conteoCiego: true` en blanco; Firestore: `conteoCiego: true` en `MAKRO_quesogouda`, `SABORMEX_quesogouda`, `MAKRO_harinareposteria` y `MERCADONA_natacocinar500gr` -> `15` total; alta `VECINO_mahou00lata` en `Vecino` con `precio: 0`; borrados `4` duplicados de naranjas del `2026-12-14`).
+- [ ] **Desplegar `muse-pedidos` (OMEN + Caddy, `muse-pedidos.staygandia.es`):** código/tests (`5/5` PASS) y secretos hash (`0600`) listos; detenido a falta de (1) SA dedicada `roles/datastore.viewer` en `/home/roberto/.secrets/muse-pedidos-viewer-sa.json` y (2) `CNAME` `muse-pedidos.staygandia.es` → `home.staygandia.es` (hoy apunta a parking DonDominio).
 - [ ] Revisar los primeros registros reales en `conteos_stock` tras el piloto de los `15` productos críticos con `conteoCiego: true`.
 - [ ] Conectar `Horarios/public-app/whatsapp-bot/pedidos_reminder.js` a `diasPedido`, `avisarA` y `revisadoPorUsuario`, y retirar la copia obsoleta `Pedidos/scripts/pedidos_reminder.js`.
 - [ ] Completar manualmente `formatoEnvase` en `admin.html` para productos activos del Grupo C.

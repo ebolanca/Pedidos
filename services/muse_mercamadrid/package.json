@@ -1,0 +1,17 @@
+{
+  "name": "muse-mercamadrid-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Endpoint GET de solo lectura para vigilancia de 4 productos de Mercamadrid (Muse)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.6.0"
+  }
+}
