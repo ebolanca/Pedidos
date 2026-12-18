@@ -1,5 +1,5 @@
 /* public/js/modules/maintenance.js */
-import { db } from './firebase-init.js?v=13.4.7';
+import { db } from './firebase-init.js?v=13.4.8';
 
 /**
  * Ejecuta la limpieza de pedidos más antiguos de X días.

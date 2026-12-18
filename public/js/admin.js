@@ -1,5 +1,5 @@
 /* public/js/admin.js - Gestor de Catálogo y Parámetros optimizado para móviles */
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.7';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.8';
 
 // Inicializar Firebase
 if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);

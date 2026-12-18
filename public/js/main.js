@@ -3,13 +3,13 @@
    ============================================================= */
 
 // IMPORTACIONES DE MÓDULOS
-import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.7';
-import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.7';
-import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.7';
-import { db, auth } from './modules/firebase-init.js?v=13.4.7';
-import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.7';
-import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.7';
-import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.7';
+import { firebaseConfig, ADMIN_EMAILS, MAPA_USUARIOS } from './config.js?v=13.4.8';
+import { CURRENT_CLIENT_VERSION } from './modules/constants.js?v=13.4.8';
+import { haptic, updateConnectionStatus, redirectToLogin, escapeHtml } from './modules/utils.js?v=13.4.8';
+import { db, auth } from './modules/firebase-init.js?v=13.4.8';
+import { ejecutarMantenimientoPedidos } from './modules/maintenance.js?v=13.4.8';
+import { renderHolidayAlerts } from './modules/holiday_alerts.js?v=13.4.8';
+import { cargarDatosAgora, calcularInsightsProveedor, evaluarAvisoCantidad } from './modules/agora_logic.js?v=13.4.8';
 
 
 
@@ -959,36 +959,103 @@ function v8_getConteosCiegosPendientes() {
     });
 }
 
-function v8_abrirHojaEnvio() {
-    haptic();
-    const activeEntries = Object.entries(cart).filter(([, q]) => parseFloat(q) > 0);
-    if (activeEntries.length === 0) {
-        showToast("⚠️ El pedido está vacío", "warning");
-        return;
-    }
-    const pendientes = v8_getConteosCiegosPendientes();
-    if (pendientes.length > 0) {
-        const lista = pendientes.map(p => `• ${p.nombre || p.id}`).join('\n');
-        const msg = `⚠️ Faltan ${pendientes.length} producto(s) de conteo ciego por contar:\n\n${lista}\n\nSi no queda ninguno, introduce 0.\n\n¿Continuar sin contarlos?`;
-        if (!confirm(msg)) return;
-    }
-    const titleEl = document.getElementById('sendSheetTitle');
-    if (titleEl) titleEl.innerText = `Confirmar lista · ${currentProv}`;
+function v8_esProductoVisibleParaUsuario(pid) {
+    if (!pid) return false;
+    if (pid.startsWith('manual_')) return true;
+    if (userRole === 'admin') return true;
+    const p = allProducts.find(x => x.id === pid);
+    if (!p) return false;
+    const r = p.responsable ? p.responsable.trim() : "Todos";
+    if (r === "Todos") return true;
+    const normalize = (s) => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const allowedNames = (userAllowedNames && userAllowedNames.length > 0) ? userAllowedNames : [userName];
+    const rNorm = normalize(r);
+    return allowedNames.some(name => rNorm.includes(normalize(name)));
+}
 
-    const summaryEl = document.getElementById('sendSheetSummary');
-    if (summaryEl) {
-        const lines = activeEntries.map(([pid, q]) => {
-            if (pid.startsWith('manual_')) {
-                return `• <strong>${q} ud</strong> — ${escapeHtml(v8_getNombreManual(pid))} <em>(Extra)</em>`;
-            }
-            const p = allProducts.find(x => x.id === pid);
-            const unit = p && p.unidad ? ` ${escapeHtml(p.unidad)}` : '';
-            const name = p ? escapeHtml(p.nombre) : escapeHtml(pid);
-            return `• <strong>${q}${unit}</strong> — ${name}`;
-        });
-        summaryEl.innerHTML = lines.join('<br>');
+let v8_openingSendSheet = false;
+
+async function v8_abrirHojaEnvio() {
+    if (v8_openingSendSheet) return;
+    v8_openingSendSheet = true;
+    try {
+        haptic();
+        const activeEntries = Object.entries(cart).filter(([pid, q]) => parseFloat(q) > 0 && v8_esProductoVisibleParaUsuario(pid));
+        if (activeEntries.length === 0) {
+            showToast("⚠️ El pedido está vacío", "warning");
+            return;
+        }
+        const pendientes = v8_getConteosCiegosPendientes();
+        if (pendientes.length > 0) {
+            const lista = pendientes.map(p => `• ${p.nombre || p.id}`).join('\n');
+            const msg = `⚠️ Faltan ${pendientes.length} producto(s) de conteo ciego por contar:\n\n${lista}\n\nSi no queda ninguno, introduce 0.\n\n¿Continuar sin contarlos?`;
+            if (!confirm(msg)) return;
+        }
+
+        const hoy = new Date().toISOString().split('T')[0];
+        const duplicados = new Map();
+        try {
+            const snapHoy = await db.collection("pedidos").where("fecha_corta", "==", hoy).get();
+            snapHoy.forEach(doc => {
+                const data = doc.data();
+                if (!data || data.proveedor !== currentProv) return;
+
+                let hora = '--:--';
+                const fechaDate = data.fecha?.toDate?.();
+                if (fechaDate instanceof Date && !isNaN(fechaDate)) {
+                    hora = `${String(fechaDate.getHours()).padStart(2, '0')}:${String(fechaDate.getMinutes()).padStart(2, '0')}`;
+                } else {
+                    const hhmmss = doc.id.split('_')[1] || '';
+                    if (hhmmss.length >= 4) hora = `${hhmmss.slice(0, 2)}:${hhmmss.slice(2, 4)}`;
+                }
+                const usuario = data.usuario || 'Alguien';
+
+                for (const [pid] of activeEntries) {
+                    const rawQty = data.items_detalle?.[pid]?.cantidad ?? data.items?.[pid];
+                    const prevQty = parseFloat(rawQty);
+                    if (prevQty > 0) {
+                        if (!duplicados.has(pid)) {
+                            const nombre = pid.startsWith('manual_')
+                                ? v8_getNombreManual(pid)
+                                : (data.items_detalle?.[pid]?.nombre || allProducts.find(x => x.id === pid)?.nombre || pid);
+                            duplicados.set(pid, { nombre, ocurrencias: [] });
+                        }
+                        duplicados.get(pid).ocurrencias.push(`${rawQty} (${usuario}, ${hora})`);
+                    }
+                }
+            });
+        } catch (err) {
+            console.warn("Aviso comprobando duplicados:", err);
+        }
+
+        if (duplicados.size > 0) {
+            const lineasDup = Array.from(duplicados.values())
+                .map(item => `• ${item.nombre}: ${item.ocurrencias.join(', ')}`)
+                .join('\n');
+            const msgDup = `⚠️ POSIBLE PEDIDO DUPLICADO (${currentProv} · hoy)\n\nYa se han pedido hoy estos productos:\n${lineasDup}\n\n¿Seguro que quieres volver a pedirlos?`;
+            if (!confirm(msgDup)) return;
+        }
+
+        const titleEl = document.getElementById('sendSheetTitle');
+        if (titleEl) titleEl.innerText = `Confirmar lista · ${currentProv}`;
+
+        const summaryEl = document.getElementById('sendSheetSummary');
+        if (summaryEl) {
+            const lines = activeEntries.map(([pid, q]) => {
+                if (pid.startsWith('manual_')) {
+                    return `• <strong>${q} ud</strong> — ${escapeHtml(v8_getNombreManual(pid))} <em>(Extra)</em>`;
+                }
+                const p = allProducts.find(x => x.id === pid);
+                const unit = p && p.unidad ? ` ${escapeHtml(p.unidad)}` : '';
+                const name = p ? escapeHtml(p.nombre) : escapeHtml(pid);
+                return `• <strong>${q}${unit}</strong> — ${name}`;
+            });
+            summaryEl.innerHTML = lines.join('<br>');
+        }
+        v8_abrirSheet('sendSheet');
+    } finally {
+        v8_openingSendSheet = false;
     }
-    v8_abrirSheet('sendSheet');
 }
 
 function v8_copiarListaActual() {
@@ -2031,9 +2098,30 @@ function v8_compartir(metodo, textoPrecalculado = null) {
 
 function guardarPedidoFinal() {
     haptic();
-    if (Object.keys(cart).length === 0) {
+    const itemsPropios = {};
+    const itemsRestantes = {};
+    for (const [pid, qty] of Object.entries(cart)) {
+        if (parseFloat(qty) > 0) {
+            if (v8_esProductoVisibleParaUsuario(pid)) {
+                itemsPropios[pid] = qty;
+            } else {
+                itemsRestantes[pid] = qty;
+            }
+        }
+    }
+    if (Object.keys(itemsPropios).length === 0) {
         showToast("⚠️ El pedido está vacío", "warning");
         return Promise.resolve(false);
+    }
+
+    const notasPropias = {};
+    const notasRestantes = {};
+    for (const [pid, nota] of Object.entries(cartNotes || {})) {
+        if (v8_esProductoVisibleParaUsuario(pid)) {
+            notasPropias[pid] = nota;
+        } else {
+            notasRestantes[pid] = nota;
+        }
     }
 
     const btn = document.getElementById('v8-send-btn');
@@ -2070,7 +2158,7 @@ function guardarPedidoFinal() {
 
     // Instantánea descriptiva de los productos para que el histórico sea autónomo y permanente
     const snapshotItems = {};
-    for (const [pid, qty] of Object.entries(cart)) {
+    for (const [pid, qty] of Object.entries(itemsPropios)) {
         if (qty > 0) {
             if (pid.startsWith("manual_")) {
                 snapshotItems[pid] = {
@@ -2092,7 +2180,7 @@ function guardarPedidoFinal() {
     }
 
     const blindSnapshot = { ...blindCounts };
-    const cartSnapshot = { ...cart };
+    const cartSnapshot = { ...itemsPropios };
 
     return db.collection("pedidos").doc(id).set({
         id_unico: id,
@@ -2110,11 +2198,11 @@ function guardarPedidoFinal() {
         temporada: temporada,
         ciclo: (ahora.getDay() === 4 || ahora.getDay() === 5 || ahora.getDay() === 6 || ahora.getDay() === 0) ? 'finde' : 'semana',
         es_fin_de_semana: (ahora.getDay() === 4 || ahora.getDay() === 5 || ahora.getDay() === 6 || ahora.getDay() === 0),
-        total_items: Object.keys(cart).length,
+        total_items: Object.keys(itemsPropios).length,
         items_detalle: snapshotItems,
         estado: "enviado",
-        items: cart,
-        notas: cartNotes
+        items: itemsPropios,
+        notas: notasPropias
     }).then(() => {
         // Registrar conteos ciegos realizados en la colección conteos_stock
         const blindEntries = Object.entries(blindSnapshot).filter(([, v]) => v !== undefined && v !== "" && !isNaN(parseFloat(v)));
@@ -2152,16 +2240,16 @@ function guardarPedidoFinal() {
         }
 
         // Resetear carrito, notas y conteos en memoria
-        cart = {};
-        cartNotes = {};
+        cart = { ...itemsRestantes };
+        cartNotes = { ...notasRestantes };
         inventoryCounts = {};
         blindCounts = {};
 
         // Vaciar inmediatamente borradores/{proveedor} en Firestore
         if (currentProv) {
             db.collection("borradores").doc(currentProv).set({
-                items: {},
-                notas: {},
+                items: itemsRestantes,
+                notas: notasRestantes,
                 revisadoPorUsuario: false,
                 lastUpdate: firebase.firestore.FieldValue.serverTimestamp(),
                 user: userName
@@ -2182,7 +2270,7 @@ function guardarPedidoFinal() {
             btn.innerHTML = '<span>¡Guardado!</span>';
             setTimeout(() => {
                 btn.innerHTML = origHtml || '<span>Confirmar lista</span><span class="material-icons-round" style="font-size:18px;">check_circle</span>';
-                btn.disabled = Object.keys(cart).length === 0;
+                btn.disabled = Object.entries(cart).filter(([pid, q]) => parseFloat(q) > 0 && v8_esProductoVisibleParaUsuario(pid)).length === 0;
             }, 1800);
         }
         return true;
@@ -2225,6 +2313,7 @@ function v8_generarTextoResumen(pedidoData = null) {
     }
 
     for (const [pid, qty] of Object.entries(items)) {
+        if (!pedidoData && !v8_esProductoVisibleParaUsuario(pid)) continue;
         if (qty > 0) {
             if (pid.startsWith("manual_")) {
                 const nombre = v8_getNombreManual(pid);
